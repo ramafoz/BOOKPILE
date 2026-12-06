@@ -9,7 +9,8 @@ from sqlalchemy import func, select
 from ...models import AccountStorageEntitlement, Library, LibraryStorageAllocation, PlatformRole, SecurityEvent, User
 from ...services.auth import utc_value
 from ...services.storage_accounting import calculate_account_data_bytes
-from ..dependencies import SessionDependency
+from ..dependencies import CurrentAuthDependency, SessionDependency
+from .admin_account_actions import operator_mailbox
 from .admin_access import AdminSession, require_admin_origin
 
 
@@ -46,6 +47,7 @@ class AccountDetail(AccountSummary):
     last_successful_login_at: datetime | None
     storage_used_bytes: int | None
     storage_limit_bytes: int | None
+    state_confirmation_available: bool
 
 
 def account_summary_query():
@@ -69,7 +71,8 @@ def list_accounts(payload: AccountPageRequest, _access: AdminSession, session: S
 
 
 @router.post("/detail", name="admin_account_detail")
-def account_detail(payload: AccountDetailRequest, _access: AdminSession, session: SessionDependency) -> AccountDetail:
+def account_detail(payload: AccountDetailRequest, _access: AdminSession, context: CurrentAuthDependency,
+                   session: SessionDependency) -> AccountDetail:
     last_login = select(func.max(SecurityEvent.occurred_at)).where(
         SecurityEvent.user_id == User.id, SecurityEvent.event_type == "login_succeeded",
     ).scalar_subquery()
@@ -96,4 +99,5 @@ def account_detail(payload: AccountDetailRequest, _access: AdminSession, session
         **row,
         last_successful_login_at=utc_value(row.last_login) if row.last_login is not None else None,
         storage_used_bytes=storage_used_bytes,
+        state_confirmation_available=operator_mailbox(context.user_session.user.email) is not None,
     )

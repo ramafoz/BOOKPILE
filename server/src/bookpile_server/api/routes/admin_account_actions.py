@@ -1,0 +1,154 @@
+from datetime import UTC, datetime, timedelta
+from secrets import token_urlsafe
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
+
+from ...config import get_settings
+from ...email_delivery import EmailDeliveryError, EmailSender, OutgoingEmail, SmtpEmailSender
+from ...models import PlatformAccountConfirmation, PlatformRole, User
+from ...security.identities import IdentityValidationError, normalize_email
+from ...services.auth import hash_session_secret, utc_value
+from ..dependencies import CurrentAuthDependency, SessionDependency
+from .admin_access import (
+    AdminSession, AdminStepUp, clear_step_up, limit_attempt, matches_secret, read_admin_json,
+    require_admin_origin, step_up_deadline,
+)
+
+
+router = APIRouter(prefix="/admin/accounts", tags=["platform account actions"],
+                   dependencies=[Depends(require_admin_origin)])
+CONFIRMATION_LIFETIME = timedelta(minutes=10)
+Reason = Literal["account-security", "policy-violation", "support-request", "review-complete"]
+
+
+class StateConfirmationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: UUID
+    action: Literal["suspend", "reactivate"]
+    reason: Reason
+
+
+class AccountActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: UUID
+    action: Literal["suspend", "reactivate", "revoke_sessions"]
+    reason: Reason
+    confirmation: Annotated[SecretStr, Field(min_length=1, max_length=128)] | None = None
+
+
+async def read_account_action(request: Request) -> AccountActionRequest:
+    data = await read_admin_json(request, "account action")
+    try:
+        return AccountActionRequest.model_validate(data)
+    except ValidationError:
+        # Validation errors must never echo an unrecognised or malformed code.
+        raise HTTPException(422, "Invalid account action") from None
+
+
+def operator_mailbox(ordinary_email: str) -> str | None:
+    setting = get_settings().admin_operator_email
+    if setting is None:
+        return None
+    try:
+        address = normalize_email(setting.get_secret_value())
+    except IdentityValidationError:
+        return None
+    return address if address.casefold() != ordinary_email.casefold() else None
+
+
+def get_confirmation_sender() -> EmailSender:
+    # Operator codes have a strict ten-minute lifetime and must not enter the
+    # normal account mail queue, whose retries can outlive that window.
+    return SmtpEmailSender(get_settings())
+
+
+@router.post("/request-state-confirmation", status_code=204, dependencies=[Depends(limit_attempt)],
+             name="admin_request_account_state_confirmation")
+def request_state_confirmation(
+    payload: StateConfirmationRequest, access: AdminSession, context: CurrentAuthDependency,
+    session: SessionDependency, sender: Annotated[EmailSender, Depends(get_confirmation_sender)],
+) -> None:
+    mailbox = operator_mailbox(context.user_session.user.email)
+    if mailbox is None:
+        raise HTTPException(503, "Operator confirmation is unavailable")
+    required_state = "active" if payload.action == "suspend" else "suspended"
+    target = session.scalar(select(User.id).where(
+        User.id == payload.account_id, User.id != access.user_id,
+        User.state == required_state, User.email_verified_at.is_not(None), User.email != mailbox,
+        ~select(PlatformRole.user_id).where(PlatformRole.user_id == User.id).exists(),
+    ))
+    if target is None:
+        raise HTTPException(409, "Account action is unavailable")
+    code = token_urlsafe(24)
+    expires_at = datetime.now(UTC) + CONFIRMATION_LIFETIME
+    pending = session.get(PlatformAccountConfirmation, access.user_id)
+    if pending is None:
+        pending = PlatformAccountConfirmation(operator_id=access.user_id)
+        session.add(pending)
+    pending.target_id = target
+    pending.action = payload.action
+    pending.reason = payload.reason
+    pending.session_hash = access.session_hash
+    pending.code_hash = hash_session_secret(code)
+    pending.expires_at = expires_at
+    try:
+        session.flush()
+        sender.send(OutgoingEmail(
+            recipient=mailbox, subject="BOOKPILE account action confirmation",
+            text=(f"Confirm {payload.action} in BOOKPILE {get_settings().environment}.\n"
+                  f"Reason: {payload.reason}\n"
+                  f"Single-use code (valid for ten minutes): {code}\n"
+                  "Enter the code only in the BOOKPILE console. Ignore it if you did not request the action."),
+            message_key=f"platform-account-confirmation-{uuid4()}", purpose="platform_admin_confirmation",
+        ))
+        session.commit()
+    except (EmailDeliveryError, SQLAlchemyError):
+        session.rollback()
+        raise HTTPException(503, "Operator confirmation is unavailable") from None
+
+
+@router.post("/apply-action", status_code=204, dependencies=[Depends(limit_attempt)], name="admin_apply_account_action")
+def apply_account_action(
+    payload: Annotated[AccountActionRequest, Depends(read_account_action)], access: AdminStepUp,
+    context: CurrentAuthDependency, session: SessionDependency,
+) -> None:
+    deadline = step_up_deadline(access)
+    assert deadline is not None
+    pending = None
+    if payload.action != "revoke_sessions":
+        if operator_mailbox(context.user_session.user.email) is None:
+            raise HTTPException(503, "Operator confirmation is unavailable")
+        pending = session.get(PlatformAccountConfirmation, access.user_id)
+        if (pending is None or pending.session_hash != access.session_hash
+            or pending.target_id != payload.account_id or pending.action != payload.action
+            or pending.reason != payload.reason or datetime.now(UTC) >= utc_value(pending.expires_at)
+            or payload.confirmation is None
+            or not matches_secret(pending.code_hash, payload.confirmation.get_secret_value())):
+            raise HTTPException(409, "Operator confirmation is unavailable or invalid")
+        deadline = min(deadline, utc_value(pending.expires_at))
+    elif payload.confirmation is not None:
+        raise HTTPException(422, "Invalid account action")
+
+    try:
+        result = session.scalar(text("""
+            SELECT platform_actions.apply_account_action(:operator, :account, :action, :reason, :deadline)
+        """), {"operator": access.user_id, "account": payload.account_id, "action": payload.action,
+                "reason": payload.reason, "deadline": deadline})
+        if result == "expired":
+            raise HTTPException(409, "Account action authorization expired")
+        if result == "unavailable":
+            raise HTTPException(409, "Account action is unavailable")
+        if result != "applied":
+            raise HTTPException(503, "Account action is unavailable")
+        if pending is not None:
+            session.delete(pending)
+        clear_step_up(access)
+        session.commit()
+    except SQLAlchemyError:
+        session.rollback()
+        raise HTTPException(503, "Account action is unavailable") from None

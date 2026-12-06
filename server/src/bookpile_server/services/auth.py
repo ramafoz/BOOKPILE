@@ -79,6 +79,12 @@ class AuthService:
         valid_password = verify_password(
             user.password_hash if user is not None else None, password
         )
+        # Serialize session issuance with platform account actions. Password
+        # verification runs before taking the lock to keep it brief.
+        if user is not None and valid_password:
+            verified_hash = user.password_hash
+            user = self._repository.lock_session_user(user.id)
+            valid_password = user is not None and user.password_hash == verified_hash
         allowed = bool(
             user
             and valid_password
@@ -188,8 +194,13 @@ class AuthService:
         user_agent: str | None,
         ip_address: str | None,
     ) -> LoginResult:
+        user = self._repository.lock_session_user(context.user_id)
+        old_session = self._repository.refresh_session(context.user_session.id)
         now = datetime.now(UTC)
-        old_session = context.user_session
+        if (user is None or user.state != "active" or user.email_verified_at is None
+            or old_session is None or old_session.revoked_at is not None
+            or now >= utc_value(old_session.expires_at) or now >= utc_value(old_session.absolute_expires_at)):
+            raise InvalidSessionError
         absolute_expires_at = utc_value(old_session.absolute_expires_at)
         self._repository.revoke_session(old_session, now)
         session_id, raw_session_token, raw_csrf_token = self._new_session(
@@ -208,7 +219,7 @@ class AuthService:
             user_id=context.user_id,
             session_id=session_id,
             username=context.username,
-            preferred_locale=context.user_session.user.preferred_locale,
+            preferred_locale=user.preferred_locale,
             raw_session_token=raw_session_token,
             raw_csrf_token=raw_csrf_token,
             expires_at=min(now + INACTIVITY_LIFETIME, absolute_expires_at),

@@ -26,7 +26,7 @@ from ...services.account_invitations import (
     RegistrationConflictError,
     RegistrationValidationError,
 )
-from ...services.auth import InvalidCredentialsError, LoginResult, hash_session_secret
+from ...services.auth import InvalidCredentialsError, InvalidSessionError, LoginResult, hash_session_secret
 from ...services.account_deletion import AccountRecoveryUnavailableError
 from ...services.rate_limits import (
     RateLimitExceededError,
@@ -470,11 +470,14 @@ def rotate_session(
     context: CurrentAuthDependency,
     _csrf: CsrfDependency,
 ) -> LoginResponse:
-    result = service.rotate(
-        context,
-        user_agent=request.headers.get("user-agent"),
-        ip_address=request_ip(request),
-    )
+    try:
+        result = service.rotate(
+            context,
+            user_agent=request.headers.get("user-agent"),
+            ip_address=request_ip(request),
+        )
+    except InvalidSessionError:
+        raise HTTPException(401, "Authentication required") from None
     set_auth_cookies(response, result)
     return LoginResponse(
         user_id=result.user_id,

@@ -266,6 +266,8 @@ def test_every_unsafe_route_has_an_explicit_mutation_disposition() -> None:
         "admin_step_up_verify",
         "admin_create_account_invitation",
         "admin_revoke_account_invitation",
+        "admin_request_account_state_confirmation",
+        "admin_apply_account_action",
         "admin_session",
         "admin_logout",
         # These authenticated POST requests only read account data.

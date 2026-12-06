@@ -23,6 +23,12 @@ class AuthRepository:
     def find_user(self, user_id: UUID) -> User | None:
         return self._session.get(User, user_id)
 
+    def lock_session_user(self, user_id: UUID) -> User | None:
+        return self._session.get(User, user_id, with_for_update=True, populate_existing=True)
+
+    def refresh_session(self, session_id: UUID) -> UserSession | None:
+        return self._session.get(UserSession, session_id, populate_existing=True)
+
     def add_session(self, user_session: UserSession) -> None:
         self._session.add(user_session)
 
