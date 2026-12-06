@@ -1204,8 +1204,9 @@ the console and verifying audit integrity and readiness again.
   the functional browser path. On the same staging revision, the operator
   confirmed visible keyboard focus with Tab and Shift+Tab, opening and leaving
   the account directory by keyboard, and usable invitation controls in a
-  narrow Chrome viewport. Screen-reader and physical mobile-device checks,
-  along with wider keyboard coverage, remain open.
+  narrow Chrome viewport. A Windows Narrator pass covered the invitation
+  controls and navigation into and out of the account directory. Physical
+  mobile-device checks and wider keyboard and screen-reader coverage remain open.
 - [ ] Rehearse enrolment, normal use, emergency revocation and audit verification
   in staging.
 
