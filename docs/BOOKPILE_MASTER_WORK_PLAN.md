@@ -1205,8 +1205,12 @@ the console and verifying audit integrity and readiness again.
   confirmed visible keyboard focus with Tab and Shift+Tab, opening and leaving
   the account directory by keyboard, and usable invitation controls in a
   narrow Chrome viewport. A Windows Narrator pass covered the invitation
-  controls and navigation into and out of the account directory. Physical
-  mobile-device checks and wider keyboard and screen-reader coverage remain open.
+  controls and navigation into and out of the account directory. On a physical
+  iPhone, the operator reported registering a replacement passkey and opening
+  the administrative session with Face ID. The operator confirmed that the
+  account directory, account detail and invitation controls were usable in
+  portrait orientation. Wider keyboard, screen-reader and device coverage
+  remains open.
 - [ ] Rehearse enrolment, normal use, emergency revocation and audit verification
   in staging.
 
