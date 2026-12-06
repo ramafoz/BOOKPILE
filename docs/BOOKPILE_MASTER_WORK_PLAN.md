@@ -1164,10 +1164,12 @@ HTTP response for reuse was not captured in the staging evidence. The operator
 also successfully revoked a separate disposable invitation. The PostgreSQL
 regression checks the specific rejection response and audit failure rollback.
 
-The disposable administrator's assignment and the console remained enabled
-for the next checks in the same rehearsal batch. Closing the batch still
-requires withdrawing the assignment, checking denial with the feature enabled,
-disabling the console and verifying audit integrity and readiness again.
+The operator then ended the administrative session and confirmed that the
+create-invitation control disappeared. Signing back in with the same passkey
+restored the control. The disposable administrator's assignment and the console
+remained enabled for the same rehearsal batch. Closing the batch still requires
+withdrawing the assignment, checking denial with the feature enabled, disabling
+the console and verifying audit integrity and readiness again.
 
 ### A5 — Console acceptance
 
@@ -1199,8 +1201,11 @@ disabling the console and verifying audit integrity and readiness again.
   reopened in the same tab after registration. It also verified passkey
   step-up, revocation of a second invitation and rejection of its link. The
   [staging creation rehearsal](#staging-invitation-creation-rehearsal) completed
-  the functional browser path. Keyboard, screen-reader and mobile acceptance
-  remain open.
+  the functional browser path. On the same staging revision, the operator
+  confirmed visible keyboard focus with Tab and Shift+Tab, opening and leaving
+  the account directory by keyboard, and usable invitation controls in a
+  narrow Chrome viewport. Screen-reader and physical mobile-device checks,
+  along with wider keyboard coverage, remain open.
 - [ ] Rehearse enrolment, normal use, emergency revocation and audit verification
   in staging.
 
