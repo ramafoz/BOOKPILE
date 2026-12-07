@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import delete
 
 from bookpile_server.api.admin_page import PAGE_COOKIE
+from bookpile_server.api.dependencies import get_private_object_storage
 from bookpile_server.api.routes import admin_access
 from bookpile_server.api.routes.admin_account_actions import get_confirmation_sender
 from bookpile_server.config import get_settings
@@ -506,12 +507,13 @@ def test_new_account_confirmation_reference_matches_email_and_replaces_the_old_c
         pytest.fail("Operator code appeared in the rejection", pytrace=False)
 
 
-@pytest.mark.parametrize("query", ["list", "detail"])
+@pytest.mark.parametrize("query", ["list", "detail", "health"])
 @pytest.mark.parametrize("absolute", [False, True])
-def test_account_directory_enforces_admin_session_on_each_query(operator, session, monkeypatch, query, absolute):
+def test_read_only_queries_enforce_admin_session(operator, session, monkeypatch, tmp_path, query, absolute):
     browser, user_id, library_id, _ = operator
-    path = f"/api/v1/admin/accounts/{query}"
-    payload = {} if query == "list" else {"account_id": str(user_id)}
+    path = f"{PREFIX}/health" if query == "health" else f"/api/v1/admin/accounts/{query}"
+    payload = {"account_id": str(user_id)} if query == "detail" else {}
+    monkeypatch.setattr(admin_access, "REPORT_DIRECTORY", tmp_path)
     normal_cookie = get_settings().session_cookie_name
     browser.cookies.delete(normal_cookie)
     assert browser.post(path, json=payload).status_code == 401
@@ -541,6 +543,9 @@ def test_account_directory_enforces_admin_session_on_each_query(operator, sessio
     response = browser.post(path, headers=headers, json=payload)
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
+    if query == "health":
+        assert set(response.json()) == {"service", "backup", "email", "deep", "d5"}
+        assert response.json()["backup"] == {"state": "missing", "checked_at": None}
     session.refresh(access)
     if absolute:
         access.last_active_at = admin_access.utc_value(access.absolute_expires_at) - timedelta(minutes=1)
@@ -551,6 +556,46 @@ def test_account_directory_enforces_admin_session_on_each_query(operator, sessio
     session.execute(delete(PlatformRole).where(PlatformRole.user_id == user_id))
     session.commit()
     assert browser.post(path, headers=headers, json=payload).status_code == 403
+
+
+def test_admin_health_returns_only_aggregate_results_and_does_not_extend_session(
+    operator, session, monkeypatch, tmp_path,
+):
+    browser, user_id, _, _ = operator
+    access = prepare(session, user_id)
+    headers = open_session(browser)
+    session.refresh(access)
+    last_active = access.last_active_at
+    monkeypatch.setattr(admin_access, "REPORT_DIRECTORY", tmp_path)
+    now = datetime.now(UTC)
+    (tmp_path / "email.json").write_text(json.dumps({
+        "checked_at": now.isoformat(), "status": "attention", "failed": 2, "overdue": 1,
+        "recipient": "disposable@example.test", "body": "synthetic content",
+    }))
+    (tmp_path / "backup.json").write_text(json.dumps({
+        "checked_at": (now - timedelta(hours=1)).isoformat(), "backup_id": "synthetic-backup",
+    }))
+
+    def unavailable_storage():
+        class Storage:
+            def check_ready(self):
+                raise RuntimeError("synthetic private endpoint details")
+        return Storage()
+
+    monkeypatch.setitem(browser.app.dependency_overrides, get_private_object_storage, unavailable_storage)
+    response = browser.post(f"{PREFIX}/health", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body["service"]) == {"checked_at", "database", "private_objects"}
+    assert body["service"]["database"] == "ready"
+    assert body["service"]["private_objects"] == "unavailable"
+    assert body["email"] == {
+        "checked_at": now.isoformat(), "state": "current", "status": "attention", "failed": 2, "overdue": 1,
+    }
+    assert body["backup"] == {"checked_at": (now - timedelta(hours=1)).isoformat(), "state": "stale"}
+    assert "synthetic" not in response.text
+    session.refresh(access)
+    assert access.last_active_at == last_active
 
 
 def test_account_directory_paginates_and_returns_only_account_facts(operator, session):

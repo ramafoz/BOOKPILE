@@ -8,7 +8,6 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
 
 from .api.admin_page import router as admin_page_router
 from .api.routes.catalogue import router as catalogue_router
@@ -37,6 +36,7 @@ from .error_reporting import (
 )
 from .database import SessionFactory
 from .general_api_limits import GeneralApiRateLimitMiddleware
+from .operations import readiness_checks
 from .proxy_headers import TrustedProxyHeadersMiddleware
 
 
@@ -263,27 +263,14 @@ def create_app(*, rate_limit_session_factory=SessionFactory) -> FastAPI:
         session: SessionDependency,
         object_storage: PrivateObjectStorageDependency,
     ):
-        checks: dict[str, str] = {}
-        failed_checks: list[str] = []
-        try:
-            session.execute(text("SELECT 1"))
-            checks["database"] = "ready"
-        except Exception:
-            checks["database"] = "unavailable"
-            failed_checks.append("database")
-        try:
-            object_storage.check_ready()
-            checks["private_objects"] = "ready"
-        except Exception:
-            checks["private_objects"] = "unavailable"
-            failed_checks.append("private_objects")
+        checks = readiness_checks(session, object_storage)
+        failed_checks = [name for name, status in checks.items() if status != "ready"]
         if failed_checks:
             request.state.readiness_failed_check = "_".join(failed_checks)
-        ready = all(value == "ready" for value in checks.values())
         return JSONResponse(
-            status_code=200 if ready else 503,
+            status_code=503 if failed_checks else 200,
             content={
-                "status": "ready" if ready else "unavailable",
+                "status": "unavailable" if failed_checks else "ready",
                 "revision": settings.deployment_revision,
                 "checks": checks,
             },

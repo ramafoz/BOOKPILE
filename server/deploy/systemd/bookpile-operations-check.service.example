@@ -7,5 +7,5 @@ After=docker.service network-online.target
 Type=oneshot
 WorkingDirectory=/opt/bookpile
 Environment=BOOKPILE_RUNTIME_ENV_FILE=/opt/bookpile/server/.env.production.runtime
-ExecStart=/usr/bin/docker compose --env-file server/.env.production -f server/compose.production.yaml --profile operations run --rm maintenance bookpile-maintenance check
+ExecStart=/usr/bin/python3 /usr/local/libexec/bookpile-console-health.py email /usr/bin/docker compose --env-file server/.env.production -f server/compose.production.yaml --profile operations run --rm maintenance bookpile-maintenance check
 TimeoutStartSec=15m

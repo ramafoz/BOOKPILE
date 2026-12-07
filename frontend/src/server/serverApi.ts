@@ -763,6 +763,26 @@ export type AdminAccountReason = "account-security" | "policy-violation" | "supp
 export type AdminAccountPage = { accounts: AdminAccountSummary[]; next_offset: number | null };
 export type CreatedAdminAccountInvitation = { invitation_id: string; raw_token: string; expires_at: string };
 
+type HealthStatus = "ready" | "attention";
+type HealthReport<T> =
+  | { state: "missing"; checked_at: null }
+  | { state: "stale"; checked_at: string }
+  | ({ state: "current"; checked_at: string } & T);
+
+export type AdminHealth = {
+  service: { checked_at: string; database: "ready" | "unavailable"; private_objects: "ready" | "unavailable" };
+  backup: HealthReport<{ status: HealthStatus; age_seconds: number | null }>;
+  email: HealthReport<{ status: HealthStatus; failed: number; overdue: number }>;
+  deep: HealthReport<{ status: HealthStatus; expected: number; stored: number; missing: number; orphaned: number; mismatched: number }>;
+  d5: HealthReport<{
+    window_minutes: 15;
+    totals: Record<"http_429" | "http_503" | "lease_conflicts" | "scanner_probes" |
+      "temporary_bans" | "repeated_validation_failures" | "http_5xx", number>;
+    readiness_503: Record<"readiness_database" | "readiness_private_objects" |
+      "readiness_database_private_objects" | "readiness_legacy_unknown", number>;
+  }>;
+};
+
 function adminCsrfHeaders(): Headers {
   const headers = new Headers();
   const token = cookieValue(document.cookie, "__Host-bookpile_admin_csrf");
@@ -780,6 +800,9 @@ export const serverApi = {
   ),
   adminSession: () => request<{ expires_at: string; absolute_expires_at: string }>(
     "/admin/access/session", { method: "POST", headers: adminCsrfHeaders() }, true,
+  ),
+  adminHealth: () => request<AdminHealth>(
+    "/admin/access/health", { method: "POST", headers: adminCsrfHeaders(), cache: "no-store" }, true,
   ),
   adminLogout: () => request<void>(
     "/admin/access/logout", { method: "POST", headers: adminCsrfHeaders() }, true,

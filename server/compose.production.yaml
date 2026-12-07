@@ -93,6 +93,7 @@ services:
     volumes:
       - import-staging:/var/lib/bookpile/import-staging
       - export-staging:/var/lib/bookpile/export-staging
+      - /var/lib/bookpile/console-health:/var/lib/bookpile/console-health:ro
     networks: [backend, egress]
     logging: *container-logging
 

@@ -270,9 +270,10 @@ def test_every_unsafe_route_has_an_explicit_mutation_disposition() -> None:
         "admin_apply_account_action",
         "admin_session",
         "admin_logout",
-        # These authenticated POST requests only read account data.
+        # These authenticated POST requests are read-only.
         "admin_list_accounts",
         "admin_account_detail",
+        "admin_health",
     }
     unsafe_methods = {"POST", "PUT", "PATCH", "DELETE"}
     app = main.create_app()

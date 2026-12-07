@@ -29,8 +29,10 @@ from bookpile_server import platform_enrolment
 from bookpile_server.admin_audit import verify
 from bookpile_server.api import dependencies as api_dependencies
 from bookpile_server.api.routes.admin_account_actions import get_confirmation_sender
+from bookpile_server.api.routes import admin_access
 from bookpile_server.api.routes.admin_access import ADMIN_CSRF_COOKIE
 from bookpile_server.config import Settings, get_settings
+from bookpile_server.cover_storage import FilesystemCoverStorage
 from bookpile_server.database import get_session
 from bookpile_server.email_outbox import EmailPayloadCipher, TransactionalOutboxEmailSender
 from bookpile_server.general_api_limits import GeneralApiRateLimitMiddleware
@@ -150,7 +152,7 @@ def _request_general_api_limit_from_process(
     not TEST_DATABASE_URL,
     reason="BOOKPILE_SERVER_TEST_DATABASE_URL is not configured",
 )
-def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, email_sender, caplog) -> None:
+def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, email_sender, caplog, tmp_path) -> None:
     assert TEST_DATABASE_URL is not None
     url = make_url(TEST_DATABASE_URL)
     assert url.get_backend_name() == "postgresql"
@@ -280,8 +282,12 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
                 app_settings.setenv("BOOKPILE_SERVER_ADMIN_OPERATOR_EMAIL", operator_email)
                 app_settings.setenv("BOOKPILE_SERVER_ACCOUNT_REVIEW_EMAIL", "reviews@example.com")
                 get_settings.cache_clear()
+                app_settings.setattr(admin_access, "REPORT_DIRECTORY", tmp_path)
                 app = create_app()
                 app.dependency_overrides[get_session] = runtime_session
+                app.dependency_overrides[api_dependencies.get_private_object_storage] = (
+                    lambda: FilesystemCoverStorage(tmp_path / "objects")
+                )
                 app.dependency_overrides[api_dependencies.get_email_sender] = lambda: email_sender
                 operator_sender = type(email_sender)()
                 app.dependency_overrides[get_confirmation_sender] = lambda: operator_sender
@@ -297,6 +303,11 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
                         assert sorted(attempt.result(timeout=10).status_code for attempt in attempts) == [200, 403]
 
                     headers = {"X-Admin-CSRF-Token": browser.cookies[ADMIN_CSRF_COOKIE]}
+                    health = browser.post(f"{PREFIX}/health", headers=headers)
+                    assert health.status_code == 200 and health.headers["Cache-Control"] == "no-store"
+                    assert health.json()["service"]["database"] == "ready"
+                    assert health.json()["service"]["private_objects"] == "ready"
+                    assert health.json()["d5"] == {"state": "missing", "checked_at": None}
                     directory = "/api/v1/admin/accounts"
                     listing = browser.post(f"{directory}/list", headers=headers, json={})
                     assert listing.status_code == 200
