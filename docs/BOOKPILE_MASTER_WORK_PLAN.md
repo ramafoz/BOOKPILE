@@ -1065,7 +1065,7 @@ rollback restores the forward configuration.
 
 ### A4 — Allowed console capabilities
 
-- [ ] Create and revoke account invitations.
+- [x] Create and revoke account invitations.
   The console creates a seven-day, single-use invitation with a current admin
   session and displays its private registration link on success. A second
   passkey check is required to revoke an unused invitation by ID, under the
@@ -1076,8 +1076,9 @@ rollback restores the forward configuration.
   minimized audit fields, and rollback when audit fails for either operation.
   It also covers absent and expired step-up and replay for revocation. The
   [staging revocation rehearsal](#staging-invitation-revocation-rehearsal)
-  covered browser revocation with a passkey. Keep this item open for the
-  staging browser rehearsal of creation, copying and registration. See the
+  covered browser revocation with a passkey. The
+  [staging creation rehearsal](#staging-invitation-creation-rehearsal)
+  covered creation, copying, registration and rejection on reuse. See the
   [operator instructions](server/SERVER_OPERATIONS_AND_SECURITY.md#create-an-account-invitation-from-the-console).
 - [ ] List the minimum account identity and state required for administration;
   suspend/reactivate an account and revoke its sessions with reason and step-up.
@@ -1155,6 +1156,27 @@ completed successfully. External HTTPS readiness still reported the same
 revision. This covers the directory's functional browser rehearsal and
 leaves the wider A5 acceptance open.
 
+#### Staging invitation creation rehearsal
+
+On 2026-12-06, the operator reported a successful guarded deployment, verified
+pre-deployment backup and successful audit integrity verification on revision
+`72264e0511f7384d718ea62ca0450f0851efa7eb`. An external HTTPS check confirmed
+readiness on that revision and HTTP `404` for anonymous `/admin-access`.
+
+In the browser, the operator reported creating and copying an invitation,
+registering a disposable account, and seeing registration rejected when the
+same link was reused. The browser displayed the generic error; the exact
+HTTP response for reuse was not captured in the staging evidence. The operator
+also successfully revoked a separate disposable invitation. The PostgreSQL
+regression checks the specific rejection response and audit failure rollback.
+
+The operator then ended the administrative session and confirmed that the
+create-invitation control disappeared. Signing back in with the same passkey
+restored the control. The disposable administrator's assignment and the console
+remained enabled for the same rehearsal batch. Closing the batch still requires
+withdrawing the assignment, checking denial with the feature enabled, disabling
+the console and verifying audit integrity and readiness again.
+
 ### A5 — Console acceptance
 
 - [ ] Test every route with ordinary user, Owner, Viewer, expired admin session,
@@ -1184,7 +1206,17 @@ leaves the wider A5 acceptance open.
   secret removed from the address bar, and rejection when the same link was
   reopened in the same tab after registration. It also verified passkey
   step-up, revocation of a second invitation and rejection of its link. The
-  staging browser rehearsal and wider accessibility acceptance remain open.
+  [staging creation rehearsal](#staging-invitation-creation-rehearsal) completed
+  the functional browser path. On the same staging revision, the operator
+  confirmed visible keyboard focus with Tab and Shift+Tab, opening and leaving
+  the account directory by keyboard, and usable invitation controls in a
+  narrow Chrome viewport. A Windows Narrator pass covered the invitation
+  controls and navigation into and out of the account directory. On a physical
+  iPhone, the operator reported registering a replacement passkey and opening
+  the administrative session with Face ID. The operator confirmed that the
+  account directory, account detail and invitation controls were usable in
+  portrait orientation. Wider keyboard, screen-reader and device coverage
+  remains open.
 - [ ] Rehearse enrolment, normal use, emergency revocation and audit verification
   in staging.
 
