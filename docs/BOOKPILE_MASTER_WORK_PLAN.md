@@ -1444,6 +1444,8 @@ This section is a **production blocker**.
   after successful passkey verification and separate code requests. The third
   attempt succeeded. The specific cause of the conflicts remains unresolved.
   The resend cooldown and sign-in link target were checked automatically.
+  The operator confirmed that the staging audit verifier completed with
+  `Result=success` and `ExecMainStatus=0` after the rehearsal.
 - [ ] Record and verify the effective invitation, verification, password-reset,
   normal-session, remembered-session, deletion-recovery and admin-confirmation
   expiry periods against configuration, UI/email copy and boundary-time tests.
