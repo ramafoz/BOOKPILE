@@ -1450,6 +1450,15 @@ BOOKPILE revisions with at least one local image. The one-off build-cache
 cleanup reported 12.18 GB reclaimed, and the root filesystem showed 45% used
 afterward. Image cleanup and periodic scheduling remain pending.
 
+On 2026-12-07, a staging deployment attempt targeting `98db587` stopped
+before application rollout when the off-site client failed while reading an
+artefact during backup verification. The existing public revision remained
+ready. A local regression recreated the SDK exception using a disposable
+`503` response carrying an optional checksum header. With the compatibility
+setting, the SDK retried the read, verified the intact artefact and rejected
+different bytes without replacing the verified file. A guarded staging
+deployment with the adjusted backup client remains to be demonstrated.
+
 ### I4 — Data separation and portability
 
 - [ ] Prove deployment changes code/images/configuration only: create production

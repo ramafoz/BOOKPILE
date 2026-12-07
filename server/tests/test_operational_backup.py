@@ -1,11 +1,16 @@
+from base64 import b64encode
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
+from zlib import crc32
 
 import pytest
+from botocore.awsrequest import AWSResponse
 from botocore.exceptions import ClientError
 from pydantic import SecretStr
+from urllib3.response import HTTPResponse
 
 from bookpile_server.backup_crypto import BackupIntegrityError, decrypt_file, encrypt_file
 from bookpile_server.backup_repository import BackupObjectVersion, S3BackupRepository
@@ -18,6 +23,51 @@ from bookpile_server.config import (
 from bookpile_server.cover_storage import FilesystemCoverStorage
 from bookpile_server.operational_backup import OperationalBackupService, PostgresTools
 from bookpile_server.private_object_operations import ExpectedPrivateObject
+
+
+def test_offsite_download_retries_checksum_headers_on_service_error(tmp_path: Path) -> None:
+    settings = Settings(
+        _env_file=None,
+        operational_backup_s3_endpoint_url="https://backup.example.test",
+        operational_backup_s3_region="test-region",
+        operational_backup_s3_bucket="backup-bucket",
+        operational_backup_s3_access_key_id="test-access-key",
+        operational_backup_s3_secret_access_key=SecretStr("test-secret-key"),
+        private_object_s3_max_attempts=2,
+    )
+    repository = S3BackupRepository.from_settings(settings)
+    artefact = b"disposable encrypted bytes"
+    error_body = b"<Error><Code>ServiceUnavailable</Code><Message>synthetic</Message></Error>"
+    replies = iter(((503, error_body), (200, artefact), (200, b"unexpected bytes")))
+    get_statuses = []
+
+    def respond(request, **_):
+        if request.method == "HEAD":
+            return AWSResponse(
+                request.url, 200, {"content-length": str(len(artefact))},
+                HTTPResponse(body=BytesIO(), preload_content=False),
+            )
+        assert request.method == "GET"
+        status, content = next(replies)
+        get_statuses.append(status)
+        checksum = b64encode(crc32(content).to_bytes(4, "big")).decode("ascii")
+        return AWSResponse(
+            request.url, status,
+            {"content-length": str(len(content)), "x-amz-checksum-crc32": checksum},
+            HTTPResponse(body=BytesIO(content), preload_content=False),
+        )
+
+    repository._client.meta.events.register("before-send.s3", respond)
+    destination = tmp_path / "verified.bpbk"
+    expected_hash = sha256(artefact).hexdigest()
+
+    repository.get_file("disposable", destination, sha256=expected_hash)
+    assert get_statuses == [503, 200]
+    assert destination.read_bytes() == artefact
+    with pytest.raises(OSError, match="Off-site backup download verification failed"):
+        repository.get_file("disposable", destination, sha256=expected_hash)
+    assert destination.read_bytes() == artefact
+    assert not destination.with_suffix(".bpbk.partial").exists()
 
 
 @pytest.mark.parametrize(

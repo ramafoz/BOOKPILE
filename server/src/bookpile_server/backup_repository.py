@@ -69,6 +69,10 @@ class S3BackupRepository:
                 read_timeout=settings.private_object_s3_read_timeout_seconds,
                 max_pool_connections=settings.private_object_s3_max_connections,
                 retries={"max_attempts": settings.private_object_s3_max_attempts, "mode": "standard"},
+                # Some S3-compatible services attach checksums to 5xx responses.
+                # Optional validation can prevent the SDK from parsing and retrying
+                # those errors. BOOKPILE verifies the SHA-256 of every download.
+                response_checksum_validation="when_required",
                 s3={"addressing_style": settings.private_object_s3_addressing_style},
             ),
         )
