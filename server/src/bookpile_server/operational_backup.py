@@ -141,6 +141,9 @@ BEGIN
         IF to_regclass('public.platform_account_confirmations') IS NOT NULL THEN
             GRANT SELECT ON public.platform_account_confirmations TO bookpile_backup;
         END IF;
+        IF to_regclass('public.account_suspensions') IS NOT NULL THEN
+            GRANT SELECT ON public.account_suspensions TO bookpile_backup;
+        END IF;
     END IF;
 END
 $backup_compatibility$;

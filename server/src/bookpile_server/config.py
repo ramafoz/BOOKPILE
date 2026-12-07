@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     public_base_url: str = "http://127.0.0.1:5174"
     admin_webauthn_enabled: bool = False
     admin_operator_email: SecretStr | None = None
+    account_review_email: SecretStr | None = None
     smtp_host: str = "127.0.0.1"
     smtp_port: int = 1025
     smtp_from_email: str = "BOOKPILE <noreply@bookpile.local>"

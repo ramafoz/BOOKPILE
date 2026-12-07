@@ -22,6 +22,8 @@ class OutgoingEmail:
     html: str | None = None
     account_action_token_id: UUID | None = None
     account_deletion_tombstone_id: UUID | None = None
+    account_suspension_id: UUID | None = None
+    reply_to: str | None = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +85,8 @@ class SmtpEmailSender:
         message = EmailMessage()
         message["From"] = self._settings.smtp_from_email
         message["To"] = email.recipient
+        if email.reply_to:
+            message["Reply-To"] = email.reply_to
         message["Subject"] = email.subject
         message["Date"] = format_datetime(datetime.now(UTC))
         message["Auto-Submitted"] = "auto-generated"

@@ -571,6 +571,7 @@ def test_account_directory_paginates_and_returns_only_account_facts(operator, se
         "storage_used_bytes": 320 + calculate_account_data_bytes(session, owner.id),
         "storage_limit_bytes": 100_000_000,
         "state_confirmation_available": False,
+        "suspension_review_available": False,
     }
     assert detail(viewer.id).json()["storage_used_bytes"] == calculate_account_data_bytes(session, viewer.id) == 0
     missing = detail(candidates[2].id).json()

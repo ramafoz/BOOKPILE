@@ -25,6 +25,7 @@ def test_smtp_sender_uses_implicit_tls_when_configured() -> None:
         html="<html><body><p>Verification message</p></body></html>",
         message_key="verification:test",
         purpose="EMAIL_VERIFICATION",
+        reply_to="reviews@example.com",
     )
 
     with (
@@ -44,6 +45,7 @@ def test_smtp_sender_uses_implicit_tls_when_configured() -> None:
     message = smtp.send_message.call_args.args[0]
     assert parsedate_to_datetime(message["Date"]).tzinfo is not None
     assert message["Auto-Submitted"] == "auto-generated"
+    assert message["Reply-To"] == "reviews@example.com"
     assert message["X-Auto-Response-Suppress"] == "All"
     assert message["Message-ID"] == (
         f"<{sha256(email.message_key.encode()).hexdigest()}@bookpile.gal>"

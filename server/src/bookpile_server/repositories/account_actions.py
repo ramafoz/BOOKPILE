@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
-from ..models import AccountActionToken, SecurityEvent, User, UserSession
+from ..models import AccountActionToken, AccountSuspension, SecurityEvent, User, UserSession
 
 
 class AccountActionRepository:
@@ -16,6 +16,16 @@ class AccountActionRepository:
 
     def find_user_by_email(self, email: str) -> User | None:
         return self._session.scalar(select(User).where(User.email == email))
+
+    def lock_user(self, user_id: UUID) -> User | None:
+        return self._session.get(User, user_id, with_for_update=True, populate_existing=True)
+
+    def get_suspension(self, user_id: UUID) -> AccountSuspension | None:
+        return self._session.scalar(select(AccountSuspension).where(AccountSuspension.user_id == user_id))
+
+    def add_suspension(self, suspension: AccountSuspension) -> None:
+        self._session.add(suspension)
+        self._session.flush()
 
     def revoke_open_tokens(
         self, *, user_id: UUID, purpose: str, now: datetime

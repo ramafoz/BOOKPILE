@@ -4,7 +4,8 @@ from urllib.parse import parse_qs, urlparse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from bookpile_server.models import AccountActionToken, User, UserSession
+from bookpile_server.config import get_settings
+from bookpile_server.models import AccountActionToken, AccountSuspension, User, UserSession
 from bookpile_server.security.passwords import hash_password, verify_password
 from bookpile_server.services.account_actions import hash_action_token
 
@@ -97,6 +98,42 @@ def test_password_reset_is_generic_changes_hash_and_revokes_sessions(
         },
     )
     assert reused.status_code == 400
+
+
+def test_suspended_password_reset_resends_private_notice_with_a_cooldown(client, session, email_sender, monkeypatch):
+    monkeypatch.setenv("BOOKPILE_SERVER_ACCOUNT_REVIEW_EMAIL", "reviews@example.com")
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_OPERATOR_EMAIL", "operator@example.com")
+    get_settings.cache_clear()
+    try:
+        user = add_active_user(session)
+        user.state = "suspended"
+        user.preferred_locale = "es"
+        notice = AccountSuspension(user_id=user.id, reason="account-security")
+        session.add(notice)
+        session.commit()
+        path = "/api/v1/auth/password-reset/request"
+        first = client.post(path, json={"email": user.email})
+        repeated = client.post(path, json={"email": user.email})
+        unknown = client.post(path, json={"email": "missing@example.com"})
+        assert first.status_code == repeated.status_code == unknown.status_code == 202
+        assert first.content == repeated.content == unknown.content
+        assert len(email_sender.emails) == 1
+        email = email_sender.emails[0]
+        assert email.recipient == user.email
+        assert email.reply_to == "reviews@example.com"
+        assert email.account_suspension_id == notice.id
+        assert email.purpose == "ACCOUNT_SUSPENSION_NOTICE"
+        assert "Tu cuenta está suspendida" in email.text
+        assert "Seguridad de la cuenta" in email.text
+        assert 'href="mailto:reviews@example.com"' in email.html
+        assert "operator@example.com" not in email.text
+        assert session.scalar(select(AccountActionToken)) is None
+        notice.last_notice_resent_at = datetime.now(UTC) - timedelta(hours=1, seconds=1)
+        session.commit()
+        assert client.post(path, json={"email": user.email}).status_code == 202
+        assert len(email_sender.emails) == 2
+    finally:
+        get_settings.cache_clear()
 
 
 def test_password_reset_uses_account_locale_at_send_time(

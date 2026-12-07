@@ -1790,6 +1790,24 @@ invalid or matches the acting administrator's ordinary account address.
 Keep the offline platform-administration file and its migrator credential
 outside the API runtime configuration.
 
+Apply migration `0032_account_suspension_notice` and set
+`BOOKPILE_SERVER_ACCOUNT_REVIEW_EMAIL` to a monitored support mailbox before
+using suspension. This address is shared with the affected account and must
+differ from the private operator-confirmation mailbox. Deploy the API and
+email worker together. The suspension transaction queues the localized notice
+with the user-facing reason and a reply address. Reactivation queues a separate
+notice with a sign-in link. The worker cancels pending notices that no longer
+match the account's status and suspension episode. On schema downgrade,
+existing application and audit state is preserved and both types of notice
+are removed from the queue.
+
+The password-reset page continues to show its generic response for every
+address. It queues the same notice for an existing verified suspended account,
+at most once per hour per suspension, without generating a reset link. If the
+original reason is unavailable for a legacy suspension, the notice invites
+the recipient to contact the review mailbox for details. Keep addresses,
+message bodies and replies outside test evidence and operator transcripts.
+
 Open the intended account in **View accounts** and choose the action and a
 reason. Use a disposable account for staging. The console permits these
 actions on verified ordinary accounts. Platform administrators remain under

@@ -488,12 +488,22 @@ class AccountActionToken(Base):
     user: Mapped[User] = relationship(back_populates="account_action_tokens")
 
 
+class AccountSuspension(Base):
+    __tablename__ = "account_suspensions"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    reason: Mapped[str | None] = mapped_column(String(24))
+    last_notice_resent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class EmailOutboxMessage(Base):
     __tablename__ = "email_outbox_messages"
     __table_args__ = (
         CheckConstraint(
             "purpose IN ('EMAIL_VERIFICATION', 'PASSWORD_RESET', "
-            "'ACCOUNT_DELETION_RECOVERY')",
+            "'ACCOUNT_DELETION_RECOVERY', 'ACCOUNT_SUSPENSION_NOTICE', 'ACCOUNT_REACTIVATION_NOTICE')",
             name="ck_email_outbox_purpose",
         ),
         CheckConstraint(
@@ -533,6 +543,9 @@ class EmailOutboxMessage(Base):
     )
     account_deletion_tombstone_id: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("account_deletion_tombstones.id", ondelete="CASCADE")
+    )
+    account_suspension_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("account_suspensions.id", ondelete="SET NULL"), index=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

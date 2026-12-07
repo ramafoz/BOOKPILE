@@ -5,6 +5,19 @@ import { type AdminAccountAction, type AdminAccountDetail, type AdminAccountReas
 
 const reasons: AdminAccountReason[] = ["account-security", "policy-violation", "support-request", "review-complete"];
 
+const reviewUnavailable: Record<AppLocale, string> = {
+  en: "Set a review mailbox before suspending an account.",
+  es: "Configura un buzón de revisión para poder suspender una cuenta.",
+  gl: "Configura unha caixa de correo de revisión para poder suspender unha conta.",
+  pt: "Configure uma caixa de correio para pedidos de revisão antes de suspender uma conta.",
+  ca: "Configura una bústia de revisió abans de suspendre un compte.",
+  it: "Configura una casella per le richieste di revisione prima di sospendere un account.",
+  fr: "Configurez une boîte de réexamen avant de suspendre un compte.",
+  eu: "Konfiguratu berrikuspenetarako postontzi bat kontu bat eten aurretik.",
+  oc: "Configura ua boèta de revision abans de suspéner un compde.",
+  zh: "暂停账户之前，请先配置用于接收复核请求的邮箱。",
+};
+
 type ActionCopy = {
   actions: Record<AdminAccountAction, string>;
   reasons: [string, string, string, string];
@@ -56,6 +69,8 @@ export default function AdminAccountActions({ account, busy, run, verifyWithKey,
   if (account.is_system_admin || !["active", "suspended"].includes(account.state)) return null;
 
   const stateAction = account.state === "active" ? "suspend" : "reactivate";
+  const unavailable = !account.state_confirmation_available ? words.unavailable
+    : stateAction === "suspend" && !account.suspension_review_available ? reviewUnavailable[locale] : null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -103,10 +118,10 @@ export default function AdminAccountActions({ account, busy, run, verifyWithKey,
         <button type="button" onClick={reset}>{words.cancel}</button>
       </fieldset>
     </form> : <div className="server-admin-account-pages">
-      {account.state_confirmation_available ? <button type="button" disabled={busy} onClick={() => {
+      {unavailable ? <p>{unavailable}</p> : <button type="button" disabled={busy} onClick={() => {
         setDone(false);
         setAction(stateAction);
-      }}>{words.actions[stateAction]}</button> : <p>{words.unavailable}</p>}
+      }}>{words.actions[stateAction]}</button>}
       {account.state === "active" && <button type="button" disabled={busy} onClick={() => {
         setDone(false);
         setAction("revoke_sessions");
