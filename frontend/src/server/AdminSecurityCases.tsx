@@ -68,10 +68,12 @@ export default function AdminSecurityCases({ busy, run }: Props) {
     <summary>{title}</summary>
     <form className="server-form" onSubmit={openCase}>
       <label className="server-field">{from}
-        <input type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} required disabled={busy} />
+        <input type="datetime-local" step="0.001" value={start}
+          onChange={(event) => setStart(event.target.value)} required disabled={busy} />
       </label>
       <label className="server-field">{until}
-        <input type="datetime-local" value={end} onChange={(event) => setEnd(event.target.value)} required disabled={busy} />
+        <input type="datetime-local" step="0.001" value={end}
+          onChange={(event) => setEnd(event.target.value)} required disabled={busy} />
       </label>
       {invalid && <p role="alert">{interval}</p>}
       <button type="submit" disabled={busy}>{create}</button>
