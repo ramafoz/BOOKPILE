@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { useLocale } from "./LocaleContext";
 import type { AppLocale } from "./locale";
-import { type AdminAccountAction, type AdminAccountDetail, type AdminAccountReason, serverApi } from "./serverApi";
+import { type AdminAccountAction, type AdminAccountDetail, type AdminAccountReason, ServerApiError, serverApi } from "./serverApi";
 
 const reasons: AdminAccountReason[] = ["account-security", "policy-violation", "support-request", "review-complete"];
 
@@ -16,6 +16,83 @@ const reviewUnavailable: Record<AppLocale, string> = {
   eu: "Konfiguratu berrikuspenetarako postontzi bat kontu bat eten aurretik.",
   oc: "Configura ua boèta de revision abans de suspéner un compde.",
   zh: "暂停账户之前，请先配置用于接收复核请求的邮箱。",
+};
+
+type ConfirmationError = "confirmation_incorrect" | "confirmation_expired" | "confirmation_required"
+  | "action_authorization_expired" | "account_action_unavailable";
+type ConfirmationCopy = { reference: string; resend: string; errors: Record<ConfirmationError, string> };
+
+const confirmationCopy: Record<AppLocale, ConfirmationCopy> = {
+  en: { reference: "Email reference", resend: "Send a new code", errors: {
+    confirmation_incorrect: "The code is incorrect. Check the email reference and try again.",
+    confirmation_expired: "The code has expired. Request a new one.",
+    confirmation_required: "This confirmation is no longer available. Request a new code.",
+    action_authorization_expired: "Key verification expired. Verify with your key again.",
+    account_action_unavailable: "This action is unavailable. Reopen the account detail to check its current state.",
+  } },
+  es: { reference: "Referencia del correo", resend: "Enviar un código nuevo", errors: {
+    confirmation_incorrect: "El código es incorrecto. Comprueba la referencia del correo y vuelve a intentarlo.",
+    confirmation_expired: "El código ha caducado. Solicita uno nuevo.",
+    confirmation_required: "Esta confirmación ya no está disponible. Solicita un código nuevo.",
+    action_authorization_expired: "La comprobación con la llave caducó. Vuelve a verificarte con ella.",
+    account_action_unavailable: "La acción no está disponible. Vuelve a abrir la ficha para comprobar el estado de la cuenta.",
+  } },
+  gl: { reference: "Referencia do correo", resend: "Enviar un código novo", errors: {
+    confirmation_incorrect: "O código é incorrecto. Comproba a referencia do correo e téntao de novo.",
+    confirmation_expired: "O código caducou. Solicita un novo.",
+    confirmation_required: "Esta confirmación xa non está dispoñible. Solicita un código novo.",
+    action_authorization_expired: "A comprobación coa chave caducou. Verifícate coa chave de novo.",
+    account_action_unavailable: "A acción non está dispoñible. Volve abrir a ficha para comprobar o estado da conta.",
+  } },
+  pt: { reference: "Referência do e-mail", resend: "Enviar um novo código", errors: {
+    confirmation_incorrect: "O código está incorreto. Verifique a referência do e-mail e tente novamente.",
+    confirmation_expired: "O código expirou. Peça um novo.",
+    confirmation_required: "Esta confirmação já não está disponível. Peça um novo código.",
+    action_authorization_expired: "A verificação com a chave expirou. Verifique novamente com a chave.",
+    account_action_unavailable: "A ação está indisponível. Volte a abrir a ficha para verificar o estado da conta.",
+  } },
+  ca: { reference: "Referència del correu", resend: "Envia un codi nou", errors: {
+    confirmation_incorrect: "El codi és incorrecte. Comprova la referència del correu i torna-ho a provar.",
+    confirmation_expired: "El codi ha caducat. Demana'n un de nou.",
+    confirmation_required: "Aquesta confirmació ja no està disponible. Demana un codi nou.",
+    action_authorization_expired: "La verificació amb la clau ha caducat. Verifica amb la clau de nou.",
+    account_action_unavailable: "L'acció no està disponible. Torna a obrir la fitxa per comprovar l'estat del compte.",
+  } },
+  it: { reference: "Riferimento dell’e-mail", resend: "Invia un nuovo codice", errors: {
+    confirmation_incorrect: "Il codice è errato. Controlla il riferimento dell’e-mail e riprova.",
+    confirmation_expired: "Il codice è scaduto. Richiedine uno nuovo.",
+    confirmation_required: "Questa conferma non è più disponibile. Richiedi un nuovo codice.",
+    action_authorization_expired: "La verifica con la chiave è scaduta. Verifica di nuovo con la chiave.",
+    account_action_unavailable: "L’azione non è disponibile. Riapri la scheda per controllare lo stato dell’account.",
+  } },
+  fr: { reference: "Référence du courriel", resend: "Envoyer un nouveau code", errors: {
+    confirmation_incorrect: "Le code est incorrect. Vérifiez la référence du courriel et réessayez.",
+    confirmation_expired: "Le code a expiré. Demandez-en un nouveau.",
+    confirmation_required: "Cette confirmation est indisponible. Demandez un nouveau code.",
+    action_authorization_expired: "La vérification par clé a expiré. Vérifiez à nouveau avec la clé.",
+    account_action_unavailable: "Cette action est indisponible. Rouvrez la fiche pour vérifier l’état du compte.",
+  } },
+  eu: { reference: "Mezuaren erreferentzia", resend: "Bidali kode berria", errors: {
+    confirmation_incorrect: "Kodea okerra da. Egiaztatu mezuaren erreferentzia eta saiatu berriro.",
+    confirmation_expired: "Kodea iraungi da. Eskatu berri bat.",
+    confirmation_required: "Berrespen hau ez dago erabilgarri. Eskatu kode berri bat.",
+    action_authorization_expired: "Gako bidezko egiaztapena iraungi da. Egiaztatu berriro gakoarekin.",
+    account_action_unavailable: "Ekintza ez dago erabilgarri. Ireki kontuaren fitxa berriro egoera egiaztatzeko.",
+  } },
+  oc: { reference: "Referéncia deth corrèu", resend: "Enviar un còdi nau", errors: {
+    confirmation_incorrect: "Eth còdi ei incorrècte. Comprova era referéncia deth corrèu e torna a provar.",
+    confirmation_expired: "Eth còdi a caducat. Demana-ne un de nau.",
+    confirmation_required: "Aguesta confirmacion non ei disponibla. Demana un còdi nau.",
+    action_authorization_expired: "Era verificacion damb era clau a caducat. Verifica de nau damb era clau.",
+    account_action_unavailable: "Era accion non ei disponibla. Torna a daurir era ficha entà comprobar er estat deth compde.",
+  } },
+  zh: { reference: "邮件参考号", resend: "发送新验证码", errors: {
+    confirmation_incorrect: "验证码不正确。请核对邮件参考号并重试。",
+    confirmation_expired: "验证码已过期。请申请新验证码。",
+    confirmation_required: "此确认已不可用。请申请新验证码。",
+    action_authorization_expired: "通行密钥验证已过期。请重新验证。",
+    account_action_unavailable: "此操作不可用。请重新打开账户详情，查看当前状态。",
+  } },
 };
 
 type ActionCopy = {
@@ -53,17 +130,21 @@ export default function AdminAccountActions({ account, busy, run, verifyWithKey,
 }) {
   const { locale } = useLocale();
   const words = copy[locale];
+  const confirmationWords = confirmationCopy[locale];
   const [action, setAction] = useState<AdminAccountAction | null>(null);
   const [reason, setReason] = useState<AdminAccountReason | "">("");
-  const [codeSent, setCodeSent] = useState(false);
+  const [reference, setReference] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [done, setDone] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const codeSent = reference !== null;
 
   function reset() {
     setAction(null);
     setReason("");
-    setCodeSent(false);
+    setReference(null);
     setCode("");
+    setActionError(null);
   }
 
   if (account.is_system_admin || !["active", "suspended"].includes(account.state)) return null;
@@ -72,29 +153,47 @@ export default function AdminAccountActions({ account, busy, run, verifyWithKey,
   const unavailable = !account.state_confirmation_available ? words.unavailable
     : stateAction === "suspend" && !account.suspension_review_available ? reviewUnavailable[locale] : null;
 
+  async function withActionFeedback(operation: () => Promise<void>) {
+    setActionError(null);
+    try {
+      await operation();
+    } catch (error) {
+      const code = error instanceof ServerApiError && error.status === 409 ? error.code : null;
+      if (!code || !Object.hasOwn(confirmationWords.errors, code)) throw error;
+      if (code === "confirmation_expired" || code === "confirmation_required") setReference(null);
+      setActionError(confirmationWords.errors[code as ConfirmationError]);
+    }
+  }
+
+  function requestCode(action: Exclude<AdminAccountAction, "revoke_sessions">, reason: AdminAccountReason) {
+    void run(() => withActionFeedback(async () => {
+      const result = await serverApi.requestAdminAccountStateConfirmation(account.account_id, action, reason);
+      setCode("");
+      setReference(result.reference);
+    }));
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!action || !reason) return;
     if (action !== "revoke_sessions" && !codeSent) {
-      void run(async () => {
-        await serverApi.requestAdminAccountStateConfirmation(account.account_id, action, reason);
-        setCodeSent(true);
-      });
+      requestCode(action, reason);
       return;
     }
     const confirmation = action === "revoke_sessions" ? undefined : code.trim();
-    setCode("");
-    void run(async () => {
+    void run(() => withActionFeedback(async () => {
       await verifyWithKey();
+      setCode("");
       await serverApi.applyAdminAccountAction(account.account_id, action, reason, confirmation);
       onApplied(action);
       reset();
       setDone(true);
-    });
+    }));
   }
 
   return <>
     {done && <p className="server-message success" role="status">{words.done}</p>}
+    {actionError && <p className="server-message error" role="alert">{actionError}</p>}
     {action ? <form className="server-form" onSubmit={submit}>
       <fieldset disabled={busy}>
         <legend>{words.actions[action]}</legend>
@@ -107,7 +206,7 @@ export default function AdminAccountActions({ account, busy, run, verifyWithKey,
           </select>
         </label>
         {codeSent && <>
-          <p role="status">{words.sent}</p>
+          <p role="status">{words.sent} {confirmationWords.reference} <strong>{reference}</strong></p>
           <label className="server-field">
             <span>{words.code}</span>
             <input required type="password" autoComplete="one-time-code" maxLength={128} value={code}
@@ -115,6 +214,8 @@ export default function AdminAccountActions({ account, busy, run, verifyWithKey,
           </label>
         </>}
         <button type="submit" disabled={!reason}>{action === "revoke_sessions" || codeSent ? words.confirm : words.send}</button>
+        {codeSent && action !== "revoke_sessions" && reason && <button type="button"
+          onClick={() => requestCode(action, reason)}>{confirmationWords.resend}</button>}
         <button type="button" onClick={reset}>{words.cancel}</button>
       </fieldset>
     </form> : <div className="server-admin-account-pages">

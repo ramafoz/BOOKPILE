@@ -669,12 +669,14 @@ export interface CatalogueQuery {
 export class ServerApiError extends Error {
   status: number;
   retryAfter: number | null;
+  code: string | null;
 
-  constructor(message: string, status: number, retryAfter: number | null) {
+  constructor(message: string, status: number, retryAfter: number | null, code: string | null = null) {
     super(message);
     this.name = "ServerApiError";
     this.status = status;
     this.retryAfter = retryAfter;
+    this.code = code;
   }
 }
 
@@ -721,15 +723,18 @@ async function request<T>(
         return message.replace(/^Value error, /, "");
       }).filter(Boolean).join(" ")
       : "";
+    const detail = body.detail && typeof body.detail === "object" && !Array.isArray(body.detail)
+      ? body.detail as { code?: unknown; message?: unknown } : null;
     const message = typeof body.detail === "string"
       ? body.detail
-      : validationMessage || "BOOKPILE could not complete that request.";
+      : (typeof detail?.message === "string" && detail.message) || validationMessage || "BOOKPILE could not complete that request.";
     const retryHeader = response.headers.get("Retry-After");
     const retryAfter = retryHeader ? Number.parseInt(retryHeader, 10) : null;
     throw new ServerApiError(
       message,
       response.status,
       Number.isFinite(retryAfter) ? retryAfter : null,
+      typeof detail?.code === "string" ? detail.code : null,
     );
   }
   const responseText = await response.text();
@@ -787,7 +792,7 @@ export const serverApi = {
     { method: "POST", headers: adminCsrfHeaders(), body: JSON.stringify({ account_id: accountId }) }, true,
   ),
   requestAdminAccountStateConfirmation: (accountId: string, action: Exclude<AdminAccountAction, "revoke_sessions">,
-    reason: AdminAccountReason) => request<void>("/admin/accounts/request-state-confirmation", {
+    reason: AdminAccountReason) => request<{ reference: string }>("/admin/accounts/request-state-confirmation", {
     method: "POST", headers: adminCsrfHeaders(), body: JSON.stringify({ account_id: accountId, action, reason }),
   }, true),
   applyAdminAccountAction: (accountId: string, action: AdminAccountAction, reason: AdminAccountReason,

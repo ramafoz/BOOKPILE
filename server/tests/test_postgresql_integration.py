@@ -517,8 +517,11 @@ def _exercise_account_actions(app, engine, browser, headers, key, operator_id, o
     reactivate = {**suspend, "action": "reactivate", "reason": "review-complete"}
     revoke = {**suspend, "action": "revoke_sessions"}
 
-    def apply(payload):
-        return browser.post(f"{path}/apply-action", headers=headers, json=payload).status_code
+    def apply(payload, expected_error=None):
+        response = browser.post(f"{path}/apply-action", headers=headers, json=payload)
+        if expected_error is not None:
+            assert response.json()["detail"]["code"] == expected_error
+        return response.status_code
 
     def reverify():
         proof = step_up_proof(browser, headers, key)
@@ -526,8 +529,9 @@ def _exercise_account_actions(app, engine, browser, headers, key, operator_id, o
 
     def request_code(payload):
         response = browser.post(f"{path}/request-state-confirmation", headers=headers, json=payload)
-        assert response.status_code == 204 and not response.content
+        assert response.status_code == 200
         assert response.headers["Cache-Control"] == "no-store"
+        assert f"[{response.json()['reference']}]" in operator_sender.emails[-1].subject
         return operator_sender.emails[-1].text.split("Single-use code (valid for ten minutes): ")[1].splitlines()[0]
 
     with TestClient(app, base_url=ORIGIN) as ordinary:
@@ -538,10 +542,11 @@ def _exercise_account_actions(app, engine, browser, headers, key, operator_id, o
         reverify()
 
         expired_code = request_code(suspend)
-        assert apply({**suspend, "reason": "support-request", "confirmation": expired_code}) == 409
+        assert apply({**suspend, "reason": "support-request", "confirmation": expired_code},
+                     "confirmation_required") == 409
         with engine.begin() as connection:
             connection.execute(text("UPDATE platform_account_confirmations SET expires_at = now()"))
-        assert apply({**suspend, "confirmation": expired_code}) == 409
+        assert apply({**suspend, "confirmation": expired_code}, "confirmation_expired") == 409
 
         suspend_code = request_code(suspend)
         with engine.begin() as connection:
@@ -595,7 +600,7 @@ def _exercise_account_actions(app, engine, browser, headers, key, operator_id, o
                 auth.rotate(stale, user_agent=None, ip_address=None)
         assert ordinary.get("/api/v1/auth/me").status_code == 401
         reverify()
-        assert apply({**revoke, "account_id": str(operator_id)}) == 409
+        assert apply({**revoke, "account_id": str(operator_id)}, "account_action_unavailable") == 409
 
     with engine.connect() as connection:
         actions = connection.execute(text("""

@@ -14,6 +14,7 @@ from sqlalchemy import delete
 
 from bookpile_server.api.admin_page import PAGE_COOKIE
 from bookpile_server.api.routes import admin_access
+from bookpile_server.api.routes.admin_account_actions import get_confirmation_sender
 from bookpile_server.config import get_settings
 from bookpile_server.database import get_session
 from bookpile_server.main import create_app
@@ -462,6 +463,47 @@ def test_account_actions_check_platform_session_and_origin(operator, session, op
     session.execute(delete(PlatformRole).where(PlatformRole.user_id == user_id))
     session.commit()
     assert browser.post(path, headers=headers, json=payload).status_code == 403
+
+
+def test_new_account_confirmation_reference_matches_email_and_replaces_the_old_code(
+    operator, session, monkeypatch, email_sender,
+):
+    browser, user_id, *_ = operator
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_OPERATOR_EMAIL", "operator@example.com")
+    get_settings.cache_clear()
+    browser.app.dependency_overrides[get_confirmation_sender] = lambda: email_sender
+    target = User(username="synthetic_suspended", email="suspended@example.com", state="suspended",
+                  email_verified_at=datetime.now(UTC), password_hash="unused")
+    session.add(target)
+    session.commit()
+    prepare(session, user_id)
+    key = Authenticator()
+    headers = open_session(browser, key)
+    path = "/api/v1/admin/accounts"
+    payload = {"account_id": str(target.id), "action": "reactivate", "reason": "review-complete"}
+
+    def request_code():
+        response = browser.post(f"{path}/request-state-confirmation", headers=headers, json=payload)
+        assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+        reference = response.json()["reference"]
+        email = email_sender.emails[-1]
+        assert f"[{reference}]" in email.subject
+        assert f"Reference: {reference}" in email.text
+        code = email.text.split("Single-use code (valid for ten minutes): ")[1].splitlines()[0]
+        if code in response.text:
+            pytest.fail("Operator code appeared in the response", pytrace=False)
+        return reference, code
+
+    first_reference, first_code = request_code()
+    latest_reference, _ = request_code()
+    assert first_reference != latest_reference
+    proof = step_up_proof(browser, headers, key)
+    assert browser.post(f"{PREFIX}/step-up/verify", headers=headers, json=proof).status_code == 200
+    response = browser.post(f"{path}/apply-action", headers=headers, json={**payload, "confirmation": first_code})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "confirmation_incorrect"
+    if first_code in response.text:
+        pytest.fail("Operator code appeared in the rejection", pytrace=False)
 
 
 @pytest.mark.parametrize("query", ["list", "detail"])

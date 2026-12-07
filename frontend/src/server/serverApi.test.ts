@@ -34,9 +34,12 @@ describe("empty accepted responses", () => {
 describe("configured CSRF cookie", () => {
   it("keeps account actions and the operator code in protected POST bodies", async () => {
     vi.stubGlobal("document", { cookie: "bookpile_csrf=account; __Host-bookpile_admin_csrf=admin" });
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 204 }));
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response('{"reference":"ABCDEF1234"}'))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
 
-    await serverApi.requestAdminAccountStateConfirmation("synthetic-id", "suspend", "account-security");
+    await expect(serverApi.requestAdminAccountStateConfirmation("synthetic-id", "suspend", "account-security"))
+      .resolves.toEqual({ reference: "ABCDEF1234" });
     await serverApi.applyAdminAccountAction("synthetic-id", "suspend", "account-security", "synthetic-code");
 
     const [[confirmationUrl, confirmation], [actionUrl, action]] = fetchMock.mock.calls;
@@ -50,6 +53,16 @@ describe("configured CSRF cookie", () => {
       expect(new Headers(request?.headers).get("X-CSRF-Token")).toBe("account");
       expect(new Headers(request?.headers).get("X-Admin-CSRF-Token")).toBe("admin");
     }
+  });
+
+  it("keeps the operator confirmation error category for the localized form", async () => {
+    vi.stubGlobal("document", { cookie: "" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+      '{"detail":{"code":"confirmation_incorrect","message":"Operator confirmation code is incorrect"}}',
+      { status: 409 },
+    ));
+    await expect(serverApi.applyAdminAccountAction("synthetic-id", "reactivate", "review-complete", "synthetic-code"))
+      .rejects.toMatchObject({ status: 409, code: "confirmation_incorrect" });
   });
 
   it("uses both CSRF headers and keeps account identifiers in the request body", async () => {
