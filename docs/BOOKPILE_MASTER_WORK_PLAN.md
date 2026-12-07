@@ -1162,6 +1162,11 @@ rollback restores the forward configuration.
   address, denial when the recorder rejected the result, and removal of the
   panel on admin logout. D3-L and the staging rehearsal remain open until
   the isolated synthetic case has been verified on the installed host.
+  On 2026-12-07 staging readiness confirmed revision
+  `54a4ad4625ba21bae47ffdd154070c3e485d9aa4`. The socket initially failed with
+  `216/GROUP` because the host could not resolve the API container's group
+  ID 10001. The operator created a dedicated host group at that ID and
+  successfully started the socket. This covers host startup only.
 - [ ] Provide no shell, Docker control, SQL console, secret viewer, raw-log
   browser, email body/token access, impersonation or private-library browsing.
 
