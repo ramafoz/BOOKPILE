@@ -331,9 +331,11 @@ accepted and active in staging.
   outside the console contract are dropped and expired totals are withheld.
   The [staging operational-health rehearsal](#staging-operational-health-rehearsal)
   confirmed publication by the scheduled collector and display of all seven
-  totals and the fixed readiness breakdown. Compare a nonzero published sample
-  with the installed collector and verify warning, critical and recovery
-  signals after the reporting wrapper was installed.
+  totals and the fixed readiness breakdown. The latest published report
+  matched all seven totals for the same window in the installed collector's
+  output. A retained window with one scanner probe also matched all seven
+  totals when projected by the installed publisher into a temporary report.
+  Verify warning, critical and recovery signals after installing the wrapper.
 
 Evidence: metric catalogue, alert configuration and alert/recovery receipts.
 
@@ -1263,10 +1265,14 @@ The operator opened the read-only console in a mobile browser in Galician.
 The screenshots show all five sections, a current backup, zero failed or
 overdue emails and 433 expected and stored private objects, with zero missing,
 orphaned or mismatched objects. All seven D5 totals and the four readiness
-`503` counts were zero for that 15-minute window. This records the successful
-display of live reports. The nonzero comparison and the warning, critical and
-recovery checks remain open under D5. The wider A5 acceptance and the staging
-batch closeout remain open.
+`503` counts were zero for that 15-minute window. A separate read-only
+comparison matched the published totals against the collector output for the
+same window. Replaying a retained aggregate from 2026-12-06 at 20:19 UTC
+through the installed publisher into a temporary directory preserved the one
+scanner probe and matched all seven totals. The replay left the live report
+and external monitoring intact. The warning, critical and recovery checks
+remain open under D5, together with the wider A5 acceptance and staging batch
+closeout.
 
 ### A5 — Console acceptance
 
