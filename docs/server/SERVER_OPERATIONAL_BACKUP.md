@@ -104,6 +104,14 @@ success, then prunes completed snapshots older than the configured 29 days.
 Progress is emitted as JSON without object keys or user data. Save the final
 line, especially `backup_id`, in the operations log.
 
+The off-site backup client requests SDK response checksum validation only
+where the operation requires it. This lets the SDK handle and retry a
+transient error from an S3-compatible service that attaches checksum headers
+to a failed download. BOOKPILE still verifies the SHA-256 of every download,
+authenticates and decrypts the artefact, and compares its plaintext hash and
+size during verification. A download that fails or differs leaves the backup
+unverified.
+
 Independent verification is read-only:
 
 ```bash
