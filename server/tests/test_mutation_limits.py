@@ -268,6 +268,9 @@ def test_every_unsafe_route_has_an_explicit_mutation_disposition() -> None:
         "admin_revoke_account_invitation",
         "admin_request_account_state_confirmation",
         "admin_apply_account_action",
+        "admin_open_security_case",
+        "admin_close_security_case",
+        "admin_list_security_case_events",
         "admin_session",
         "admin_logout",
         # These authenticated POST requests are read-only.
@@ -275,6 +278,7 @@ def test_every_unsafe_route_has_an_explicit_mutation_disposition() -> None:
         "admin_account_detail",
         "admin_health",
         "admin_storage_capacity",
+        "query_cases",
     }
     unsafe_methods = {"POST", "PUT", "PATCH", "DELETE"}
     app = main.create_app()

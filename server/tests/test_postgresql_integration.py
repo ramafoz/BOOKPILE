@@ -157,10 +157,12 @@ def test_postgresql_security_case_lifecycle_and_audit(monkeypatch):
             ]
     finally:
         with engine.begin() as connection:
-            connection.execute(text("DROP SCHEMA IF EXISTS platform_actions CASCADE"))
-            connection.execute(text("DROP SCHEMA IF EXISTS admin_audit CASCADE"))
-            connection.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
-            connection.execute(text("CREATE SCHEMA public"))
+            connection.execute(text("DELETE FROM platform_roles"))
+            connection.execute(text("TRUNCATE admin_audit.entries"))
+            connection.execute(text(
+                "UPDATE admin_audit.chain_state SET last_sequence_id = 0, last_hash = repeat('0', 64)"
+            ))
+        command.downgrade(alembic, "base")
         engine.dispose()
 
 
