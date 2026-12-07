@@ -1113,11 +1113,14 @@ rollback restores the forward configuration.
   backup-freshness, email-queue, private-object reconciliation and D5 checks.
   The [operator instructions](server/SERVER_OPERATIONS_AND_SECURITY.md#view-operational-health-in-the-server-console)
   describe the report lifetime and host installation. Local automated checks
-  on 2026-12-07 covered projection and expiry, backup age, failure summaries,
-  Server and Local frontend tests, lint, both builds and the staging
-  deployment-script regression. The PostgreSQL test used a new disposable
-  `_test` database and confirmed the query works under `bookpile_runtime`.
-  The host publication and actual check readings still need a staging rehearsal.
+  on 2026-12-07 at implementation revision `302c22d` covered projection and
+  expiry, backup age, failure summaries, the eight D7 scenarios and the
+  API-only read-only mount. GitHub Actions run `47834888757` passed the Python
+  and frontend suites, lint, both frontend builds, PostgreSQL rehearsal,
+  staging deployment-script checks, D7 and production image builds. A
+  separate local PostgreSQL test used a disposable `_test` database and
+  confirmed the query works under `bookpile_runtime`. The host publication
+  and actual check readings still need a staging rehearsal.
 - [ ] Display filtered security cases and normalized events with time, event
   class, outcome, pseudonymous client correlation and deployment revision.
 - [ ] Permit audited reveal of one retained client-IP field from one normalized
