@@ -1493,8 +1493,12 @@ This section is a **production blocker**.
   provider inventory, costs, unresolved low-risk limitations and rollback
   references.
 - [ ] Confirm production contains no synthetic users, invitations, libraries,
-  books, sessions, jobs or objects and that the first administrator is enrolled
-  through the approved offline procedure.
+  books, sessions, jobs or objects.
+- [ ] Document and rehearse the host-side account creation procedure for the
+  first production administrator. After the host procedure creates the active,
+  verified account, use the approved offline procedure to assign `SYSTEM_ADMIN`
+  explicitly and enrol the production passkey. Verify the audit record and
+  administrative access before `GO`.
 - [ ] Record an explicit signed go/no-go decision. Only `GO` authorizes creation
   of the first real invitation.
 
