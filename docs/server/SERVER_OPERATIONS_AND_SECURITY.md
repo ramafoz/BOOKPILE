@@ -905,7 +905,20 @@ The case view is off by default. After a reviewed staging deployment with a
 verified backup and the existing D3-L and A3 host prerequisites, install the
 reviewed `bookpile-raw-evidence-access.py` over the existing command and the
 root-owned, non-writable `bookpile-console-evidence.py` in
-`/usr/local/libexec/bookpile/`. Install the two
+`/usr/local/libexec/bookpile/`. Before starting the socket, check whether the
+host can resolve group ID 10001 with `getent group 10001`. The group inside the
+API container does not register that ID on the host. If the ID is unused on
+the host, create the dedicated group:
+
+```bash
+sudo groupadd --gid 10001 bookpile-console-evidence
+```
+
+Leave the group without host members and check that no host account has 10001
+as its primary group. If an existing host assignment grants the ID to another
+workload or user, stop and resolve the conflict before enabling the socket.
+An unresolved group causes systemd to reject socket startup with
+`status=216/GROUP`. Install the two
 `bookpile-console-evidence` systemd units from the reviewed revision without
 the `.example` suffix. Start the socket and check that its owner is root,
 its group ID is 10001 (the API container group), its mode is 0660, and only
