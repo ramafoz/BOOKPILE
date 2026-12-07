@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import Response
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from bookpile_server.api.admin_page import PAGE_COOKIE
 from bookpile_server.api.dependencies import get_private_object_storage
@@ -21,10 +21,11 @@ from bookpile_server.database import get_session
 from bookpile_server.main import create_app
 from bookpile_server.models import (
     AccountStorageEntitlement, Library, LibraryMembership, LibraryStorageAllocation,
-    PlatformAdminAccess, PlatformRole, SecurityEvent, User, UserProfile, UserSession,
+    PlatformAdminAccess, PlatformRole, SecurityEvent, User, UserProfile, UserProfileImage, UserSession,
 )
 from bookpile_server.services.auth import hash_session_secret
 from bookpile_server.services.storage_accounting import calculate_account_data_bytes
+from bookpile_server.services.storage_domain import logical_record_bytes
 
 
 ORIGIN = "https://testserver"
@@ -507,7 +508,7 @@ def test_new_account_confirmation_reference_matches_email_and_replaces_the_old_c
         pytest.fail("Operator code appeared in the rejection", pytrace=False)
 
 
-@pytest.mark.parametrize("query", ["list", "detail", "health"])
+@pytest.mark.parametrize("query", ["list", "detail", "health", "storage-capacity"])
 @pytest.mark.parametrize("absolute", [False, True])
 def test_read_only_queries_enforce_admin_session(operator, session, monkeypatch, tmp_path, query, absolute):
     browser, user_id, library_id, _ = operator
@@ -546,6 +547,8 @@ def test_read_only_queries_enforce_admin_session(operator, session, monkeypatch,
     if query == "health":
         assert set(response.json()) == {"service", "backup", "email", "deep", "d5"}
         assert response.json()["backup"] == {"state": "missing", "checked_at": None}
+    if query == "storage-capacity":
+        assert response.json() == {"allocated_quota_bytes": 0, "used_bytes": 0, "remaining_quota_bytes": 0}
     session.refresh(access)
     if absolute:
         access.last_active_at = admin_access.utc_value(access.absolute_expires_at) - timedelta(minutes=1)
@@ -665,3 +668,29 @@ def test_account_directory_paginates_and_returns_only_account_facts(operator, se
     assert missing["last_successful_login_at"] is missing["storage_used_bytes"] is missing["storage_limit_bytes"] is None
     assert detail(uuid4()).status_code == 404
     assert detail("invalid-id").status_code == 422
+
+    image = UserProfileImage(
+        user_id=owner.id, object_key="synthetic-private-object", media_type="image/webp",
+        byte_size=512, width_px=1, height_px=1, sha256="a" * 64, created_at=now, updated_at=now,
+    )
+    session.add(image)
+    session.add(UserProfile(user_id=candidates[2].id, display_name="Unentitled profile"))
+    session.commit()
+    image_record = session.execute(select(UserProfileImage.__table__)).mappings().one()
+    expected_used = owner_detail["storage_used_bytes"] + logical_record_bytes("user_profile_images", image_record) + 512
+    response = browser.post(f"{directory}/storage-capacity", headers=headers)
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+    assert response.json() == {
+        "allocated_quota_bytes": 200_000_000,
+        "used_bytes": expected_used,
+        "remaining_quota_bytes": 200_000_000 - expected_used,
+    }
+
+    session.add(AccountStorageEntitlement(user_id=user_id, limit_bytes=60_000_000))
+    session.commit()
+    response = browser.post(f"{directory}/storage-capacity", headers=headers)
+    assert response.json() == {
+        "allocated_quota_bytes": 260_000_000,
+        "used_bytes": expected_used + 680,
+        "remaining_quota_bytes": 260_000_000 - expected_used - 680,
+    }

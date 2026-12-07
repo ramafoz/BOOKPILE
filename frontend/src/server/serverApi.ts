@@ -761,6 +761,11 @@ export type AdminAccountAction = "suspend" | "reactivate" | "revoke_sessions";
 export type AdminAccountReason = "account-security" | "policy-violation" | "support-request" | "review-complete";
 
 export type AdminAccountPage = { accounts: AdminAccountSummary[]; next_offset: number | null };
+export type AdminStorageCapacity = {
+  allocated_quota_bytes: number;
+  used_bytes: number;
+  remaining_quota_bytes: number;
+};
 export type CreatedAdminAccountInvitation = { invitation_id: string; raw_token: string; expires_at: string };
 
 type HealthStatus = "ready" | "attention";
@@ -809,6 +814,9 @@ export const serverApi = {
   ),
   adminAccounts: (offset: number) => request<AdminAccountPage>(
     "/admin/accounts/list", { method: "POST", headers: adminCsrfHeaders(), body: JSON.stringify({ offset }) }, true,
+  ),
+  adminStorageCapacity: () => request<AdminStorageCapacity>(
+    "/admin/accounts/storage-capacity", { method: "POST", headers: adminCsrfHeaders(), cache: "no-store" }, true,
   ),
   adminAccountDetail: (accountId: string) => request<AdminAccountDetail>(
     "/admin/accounts/detail",

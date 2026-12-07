@@ -274,6 +274,7 @@ def test_every_unsafe_route_has_an_explicit_mutation_disposition() -> None:
         "admin_list_accounts",
         "admin_account_detail",
         "admin_health",
+        "admin_storage_capacity",
     }
     unsafe_methods = {"POST", "PUT", "PATCH", "DELETE"}
     app = main.create_app()
