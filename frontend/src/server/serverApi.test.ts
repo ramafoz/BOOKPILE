@@ -32,6 +32,26 @@ describe("empty accepted responses", () => {
 });
 
 describe("configured CSRF cookie", () => {
+  it("keeps account actions and the operator code in protected POST bodies", async () => {
+    vi.stubGlobal("document", { cookie: "bookpile_csrf=account; __Host-bookpile_admin_csrf=admin" });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 204 }));
+
+    await serverApi.requestAdminAccountStateConfirmation("synthetic-id", "suspend", "account-security");
+    await serverApi.applyAdminAccountAction("synthetic-id", "suspend", "account-security", "synthetic-code");
+
+    const [[confirmationUrl, confirmation], [actionUrl, action]] = fetchMock.mock.calls;
+    expect(confirmationUrl).toBe("/api/v1/admin/accounts/request-state-confirmation");
+    expect(actionUrl).toBe("/api/v1/admin/accounts/apply-action");
+    const payload = { account_id: "synthetic-id", action: "suspend", reason: "account-security" };
+    expect(JSON.parse(String(confirmation?.body))).toEqual(payload);
+    expect(JSON.parse(String(action?.body))).toEqual({ ...payload, confirmation: "synthetic-code" });
+    for (const [, request] of fetchMock.mock.calls) {
+      expect(request?.method).toBe("POST");
+      expect(new Headers(request?.headers).get("X-CSRF-Token")).toBe("account");
+      expect(new Headers(request?.headers).get("X-Admin-CSRF-Token")).toBe("admin");
+    }
+  });
+
   it("uses both CSRF headers and keeps account identifiers in the request body", async () => {
     vi.stubGlobal("document", { cookie: "bookpile_csrf=account; __Host-bookpile_admin_csrf=admin" });
     const fetchMock = vi.spyOn(globalThis, "fetch")

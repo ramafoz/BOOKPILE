@@ -89,6 +89,22 @@ BEGIN
         REVOKE ALL ON public.platform_roles FROM PUBLIC, bookpile_runtime;
         GRANT SELECT ON public.platform_roles TO bookpile_runtime;
     END IF;
+    IF to_regprocedure('platform_actions.apply_account_action(uuid, uuid, text, text, timestamptz)') IS NOT NULL THEN
+        ALTER FUNCTION platform_actions.apply_account_action(uuid, uuid, text, text, timestamptz)
+            OWNER TO bookpile_admin_audit_owner;
+        REVOKE ALL ON FUNCTION platform_actions.apply_account_action(uuid, uuid, text, text, timestamptz) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION platform_actions.apply_account_action(uuid, uuid, text, text, timestamptz)
+            TO bookpile_runtime;
+        GRANT SELECT (id, state, email_verified_at), UPDATE (state, updated_at)
+            ON public.users TO bookpile_admin_audit_owner;
+        GRANT SELECT (user_id, revoked_at), UPDATE (revoked_at)
+            ON public.user_sessions TO bookpile_admin_audit_owner;
+        GRANT SELECT (user_id, role) ON public.platform_roles TO bookpile_admin_audit_owner;
+    END IF;
+    IF to_regclass('public.platform_account_confirmations') IS NOT NULL THEN
+        DELETE FROM public.platform_account_confirmations;
+        REVOKE ALL ON public.platform_account_confirmations FROM PUBLIC;
+    END IF;
     IF to_regclass('public.platform_admin_access') IS NOT NULL THEN
         UPDATE public.platform_admin_access
         SET bootstrap_expires_at = least(bootstrap_expires_at, now()),
@@ -121,6 +137,9 @@ BEGIN
         END IF;
         IF to_regclass('public.platform_admin_access') IS NOT NULL THEN
             GRANT SELECT ON public.platform_admin_access TO bookpile_backup;
+        END IF;
+        IF to_regclass('public.platform_account_confirmations') IS NOT NULL THEN
+            GRANT SELECT ON public.platform_account_confirmations TO bookpile_backup;
         END IF;
     END IF;
 END

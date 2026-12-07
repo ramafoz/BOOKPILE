@@ -445,6 +445,25 @@ def test_account_invitation_creation_rejects_unauthorized_requests(operator, ses
     assert browser.post(path, headers=headers).status_code == 403
 
 
+@pytest.mark.parametrize("operation", ["request-state-confirmation", "apply-action"])
+def test_account_actions_check_platform_session_and_origin(operator, session, operation):
+    browser, user_id, *_ = operator
+    path = f"/api/v1/admin/accounts/{operation}"
+    payload = {"account_id": str(uuid4()), "action": "suspend", "reason": "account-security"}
+    assert browser.post(path, json=payload).status_code == 403
+    prepare(session, user_id)
+    assert browser.post(path, json=payload).status_code == 401
+    headers = open_session(browser)
+    for invalid in ({"Origin": "https://other.example"}, {"X-CSRF-Token": "wrong"},
+                    {"X-Admin-CSRF-Token": "wrong"}):
+        assert browser.post(path, headers=headers | invalid, json=payload).status_code == 403
+    expected = 503 if operation == "request-state-confirmation" else 403
+    assert browser.post(path, headers=headers, json=payload).status_code == expected
+    session.execute(delete(PlatformRole).where(PlatformRole.user_id == user_id))
+    session.commit()
+    assert browser.post(path, headers=headers, json=payload).status_code == 403
+
+
 @pytest.mark.parametrize("query", ["list", "detail"])
 @pytest.mark.parametrize("absolute", [False, True])
 def test_account_directory_enforces_admin_session_on_each_query(operator, session, monkeypatch, query, absolute):
@@ -551,6 +570,7 @@ def test_account_directory_paginates_and_returns_only_account_facts(operator, se
         "last_successful_login_at": owner_detail["last_successful_login_at"],
         "storage_used_bytes": 320 + calculate_account_data_bytes(session, owner.id),
         "storage_limit_bytes": 100_000_000,
+        "state_confirmation_available": False,
     }
     assert detail(viewer.id).json()["storage_used_bytes"] == calculate_account_data_bytes(session, viewer.id) == 0
     missing = detail(candidates[2].id).json()

@@ -142,6 +142,20 @@ class PlatformAdminAccess(Base):
     step_up_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PlatformAccountConfirmation(Base):
+    __tablename__ = "platform_account_confirmations"
+
+    operator_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("platform_admin_access.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    target_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    action: Mapped[str] = mapped_column(String(24))
+    reason: Mapped[str] = mapped_column(String(24))
+    session_hash: Mapped[str] = mapped_column(String(64))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class UserProfile(Base):
     __tablename__ = "user_profiles"
     __table_args__ = (

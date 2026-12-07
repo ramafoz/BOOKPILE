@@ -1089,6 +1089,12 @@ rollback restores the forward configuration.
   Books belong to libraries, which may have multiple Owners and Viewers, so
   the directory omits per-account book and library counts. See the
   [operator instructions](server/SERVER_OPERATIONS_AND_SECURITY.md#consult-the-account-directory).
+  The account detail also offers suspension, reactivation and closing all
+  sessions for eligible ordinary accounts. The operations require a reason and
+  a current passkey reverification. Suspension and reactivation additionally
+  require a ten-minute, one-use code sent to the configured, separate operator
+  mailbox. Each successful action commits with its immutable audit row. Keep
+  this item open for the staging rehearsal of the account actions and controls.
 - [ ] Display storage entitlements, usage and aggregate capacity without
   exposing library names, book metadata or object keys.
   The account detail reports only the logical storage total and quota.

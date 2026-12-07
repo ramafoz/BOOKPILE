@@ -104,17 +104,21 @@ def limit_attempt(request: Request, context: CurrentAuthDependency, limiter: Rat
 
 
 async def read_proof(request: Request) -> dict:
+    return await read_admin_json(request, "WebAuthn response")
+
+
+async def read_admin_json(request: Request, label: str) -> dict:
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > 32_768:
-            raise HTTPException(413, "WebAuthn response is too large")
+            raise HTTPException(413, f"{label} is too large")
         data.extend(chunk)
     try:
         proof = json.loads(data)
-    except (ValueError, RecursionError) as exc:
-        raise HTTPException(400, "Invalid WebAuthn response") from exc
+    except (ValueError, RecursionError):
+        raise HTTPException(400, f"Invalid {label}") from None
     if not isinstance(proof, dict):
-        raise HTTPException(400, "Invalid WebAuthn response")
+        raise HTTPException(400, f"Invalid {label}")
     return proof
 
 

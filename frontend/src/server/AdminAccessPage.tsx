@@ -150,15 +150,19 @@ export default function AdminAccessPage() {
     }
   }
 
+  async function verifyWithKey() {
+    const options = await serverApi.adminStepUpOptions();
+    const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options.public_key);
+    const credential = await navigator.credentials.get({ publicKey });
+    if (!(credential instanceof PublicKeyCredential)) throw new Error();
+    await serverApi.verifyAdminStepUp(credential.toJSON());
+  }
+
   function revokeInvitation(event: FormEvent) {
     event.preventDefault();
     setInvitationRevoked(false);
     void run(async () => {
-      const options = await serverApi.adminStepUpOptions();
-      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options.public_key);
-      const credential = await navigator.credentials.get({ publicKey });
-      if (!(credential instanceof PublicKeyCredential)) throw new Error();
-      await serverApi.verifyAdminStepUp(credential.toJSON());
+      await verifyWithKey();
       await serverApi.revokeAdminAccountInvitation(invitationId);
       if (invitationId === createdInvitation?.invitation_id) {
         setCreatedInvitation(null);
@@ -175,7 +179,8 @@ export default function AdminAccessPage() {
     {error && <p className="server-message error" role="alert">{error}</p>}
     {registered && <p className="server-message success" role="status">{words.registered}</p>}
     {expires && <p role="status">{words.expires} {new Date(expires).toLocaleTimeString(intlLocale(locale))}</p>}
-    {expires && <AdminAccountDirectory busy={busy} run={runSessionAction} />}
+    {expires && <AdminAccountDirectory busy={busy} run={runSessionAction}
+      verifyWithKey={supported ? verifyWithKey : undefined} />}
     {supported && expires && <div className="server-form">
       <button type="button" className="server-submit" disabled={busy} onClick={createInvitation}>
         {invitationText("createAccountInvitation")}

@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from bookpile_server import platform_enrolment
 from bookpile_server.admin_audit import verify
 from bookpile_server.api import dependencies as api_dependencies
+from bookpile_server.api.routes.admin_account_actions import get_confirmation_sender
 from bookpile_server.api.routes.admin_access import ADMIN_CSRF_COOKIE
 from bookpile_server.config import Settings, get_settings
 from bookpile_server.database import get_session
@@ -49,6 +50,7 @@ from bookpile_server.models import (
     Loan,
     PersonalBookRecord,
     PlatformAdminAccess,
+    PlatformAccountConfirmation,
     OperationLease,
     RateLimitBucket,
     ReadingSession,
@@ -66,6 +68,7 @@ from bookpile_server.repositories.account_actions import AccountActionRepository
 from bookpile_server.repositories.account_invitations import (
     AccountInvitationRepository,
 )
+from bookpile_server.repositories.auth import AuthRepository
 from bookpile_server.repositories.books import BookRepository
 from bookpile_server.repositories.libraries import LibraryRepository
 from bookpile_server.repositories.loans import LoanRepository
@@ -78,7 +81,7 @@ from bookpile_server.services.account_invitations import (
     AccountInvitationService,
     hash_invitation_token,
 )
-from bookpile_server.services.auth import hash_session_secret
+from bookpile_server.services.auth import AuthService, InvalidSessionError, hash_session_secret
 from bookpile_server.services.libraries import FinalOwnerError, LibraryService
 from bookpile_server.services.library_access import LibraryNotFoundError
 from bookpile_server.services.loans import LoanConflictError, LoanService
@@ -272,10 +275,13 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
             with monkeypatch.context() as app_settings:
                 app_settings.setenv("BOOKPILE_SERVER_PUBLIC_BASE_URL", ORIGIN)
                 app_settings.setenv("BOOKPILE_SERVER_ADMIN_WEBAUTHN_ENABLED", "true")
+                app_settings.setenv("BOOKPILE_SERVER_ADMIN_OPERATOR_EMAIL", operator_email)
                 get_settings.cache_clear()
                 app = create_app()
                 app.dependency_overrides[get_session] = runtime_session
                 app.dependency_overrides[api_dependencies.get_email_sender] = lambda: email_sender
+                operator_sender = type(email_sender)()
+                app.dependency_overrides[get_confirmation_sender] = lambda: operator_sender
                 headers = {"Origin": ORIGIN, "X-CSRF-Token": CSRF}
                 cookies = {get_settings().session_cookie_name: "test-normal-session"}
                 key = Authenticator()
@@ -300,7 +306,8 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
                     assert detail.status_code == 200
                     body = detail.json()
                     assert datetime.fromisoformat(body.pop("last_successful_login_at")) == now
-                    assert body == {**summary, "storage_used_bytes": 0, "storage_limit_bytes": 100_000_000}
+                    assert body == {**summary, "storage_used_bytes": 0, "storage_limit_bytes": 100_000_000,
+                                    "state_confirmation_available": True}
 
                     invitation_path = "/api/v1/admin/account-invitations"
                     create_path = f"{invitation_path}/create"
@@ -439,6 +446,8 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
                     caplog.clear()
                     assert logs_are_private
 
+                    _exercise_account_actions(app, engine, browser, headers, key, target, operator_sender, caplog)
+
                     command.downgrade(alembic, "0027_platform_admin_access")
                     command.upgrade(alembic, "head")
                     with Session(engine) as session:
@@ -456,7 +465,7 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
         assert not platform_enrolment.target_is_eligible(engine, enrol, operator_email)
         assert platform_enrolment.target_is_eligible(engine, revoke, operator_email)
         assert apply(engine, revoke, operator_email, confirmed=True)
-        assert verify(engine)["rows_verified"] == 10
+        assert verify(engine)["rows_verified"] == 13
         with engine.connect() as connection:
             assert connection.scalar(text("SELECT count(*) FROM platform_roles")) == 0
             assert connection.scalar(text("SELECT count(*) FROM platform_admin_access")) == 0
@@ -486,6 +495,97 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
             ))
         command.downgrade(alembic, "base")
         engine.dispose()
+
+
+def _exercise_account_actions(app, engine, browser, headers, key, operator_id, operator_sender, caplog):
+    password = "synthetic account password for integration"
+    with Session(engine) as session, session.begin():
+        account = User(username="synthetic_state_target", email="state-target@example.com", state="active",
+                       email_verified_at=datetime.now(UTC), password_hash=hash_password(password))
+        session.add(account)
+        session.flush()
+        account_id = account.id
+    path = "/api/v1/admin/accounts"
+    suspend = {"account_id": str(account_id), "action": "suspend", "reason": "account-security"}
+    reactivate = {**suspend, "action": "reactivate", "reason": "review-complete"}
+    revoke = {**suspend, "action": "revoke_sessions"}
+
+    def apply(payload):
+        return browser.post(f"{path}/apply-action", headers=headers, json=payload).status_code
+
+    def reverify():
+        proof = step_up_proof(browser, headers, key)
+        assert browser.post(f"{PREFIX}/step-up/verify", headers=headers, json=proof).status_code == 200
+
+    def request_code(payload):
+        response = browser.post(f"{path}/request-state-confirmation", headers=headers, json=payload)
+        assert response.status_code == 204 and not response.content
+        assert response.headers["Cache-Control"] == "no-store"
+        return operator_sender.emails[-1].text.split("Single-use code (valid for ten minutes): ")[1].splitlines()[0]
+
+    with TestClient(app, base_url=ORIGIN) as ordinary:
+        login = {"identifier": "synthetic_state_target", "password": password}
+        assert ordinary.post("/api/v1/auth/login", json=login).status_code == 200
+
+        assert apply(revoke) == 403  # Earlier step-up expired.
+        reverify()
+
+        expired_code = request_code(suspend)
+        assert apply({**suspend, "reason": "support-request", "confirmation": expired_code}) == 409
+        with engine.begin() as connection:
+            connection.execute(text("UPDATE platform_account_confirmations SET expires_at = now()"))
+        assert apply({**suspend, "confirmation": expired_code}) == 409
+
+        suspend_code = request_code(suspend)
+        with engine.begin() as connection:
+            connection.execute(text("""ALTER TABLE admin_audit.entries ADD CONSTRAINT test_deny_account_action
+                    CHECK (action <> 'account.suspend') NOT VALID"""))
+        try:
+            assert apply({**suspend, "confirmation": suspend_code}) == 503
+            assert ordinary.get("/api/v1/auth/me").status_code == 200
+        finally:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE admin_audit.entries DROP CONSTRAINT test_deny_account_action"))
+
+        assert apply({**suspend, "confirmation": suspend_code}) == 204
+        assert ordinary.get("/api/v1/auth/me").status_code == 401
+        assert ordinary.post("/api/v1/auth/login", json=login).status_code == 401
+        assert apply({**suspend, "confirmation": suspend_code}) == 403
+        reverify()
+        assert apply({**suspend, "confirmation": suspend_code}) == 409
+
+        reactivate_code = request_code(reactivate)
+        assert apply({**reactivate, "confirmation": reactivate_code}) == 204
+        assert ordinary.get("/api/v1/auth/me").status_code == 401
+        assert ordinary.post("/api/v1/auth/login", json=login).status_code == 200
+
+        reverify()
+        # A rotation that already authenticated before the admin action must
+        # still recheck the session after taking the account lock.
+        with Session(engine) as stale_session:
+            auth = AuthService(AuthRepository(stale_session))
+            stale = auth.authenticate(ordinary.cookies.get(get_settings().session_cookie_name))
+            assert apply(revoke) == 204
+            with pytest.raises(InvalidSessionError):
+                auth.rotate(stale, user_agent=None, ip_address=None)
+        assert ordinary.get("/api/v1/auth/me").status_code == 401
+        reverify()
+        assert apply({**revoke, "account_id": str(operator_id)}) == 409
+
+    with engine.connect() as connection:
+        actions = connection.execute(text("""
+            SELECT action, reason, operator_id, result FROM admin_audit.entries
+            WHERE target_id = :target ORDER BY sequence_id
+        """), {"target": str(account_id)}).all()
+        assert actions == [
+            ("account.suspend", "account-security", str(operator_id), "succeeded"),
+            ("account.reactivate", "review-complete", str(operator_id), "succeeded"),
+            ("account.revoke_sessions", "account-security", str(operator_id), "succeeded"),
+        ]
+        assert connection.scalar(text("SELECT count(*) FROM platform_account_confirmations")) == 0
+    logs_are_private = all(code not in caplog.text for code in (expired_code, suspend_code, reactivate_code))
+    caplog.clear()
+    assert logs_are_private
 
 
 def _request_mutation_limit_from_process(
@@ -900,6 +1000,12 @@ def test_postgresql_migration_and_tenant_scope(tmp_path: Path) -> None:
                     step_up_session_hash="b" * 64, step_up_challenge=b"reverification-challenge",
                     step_up_challenge_expires_at=now + timedelta(minutes=2), step_up_verified_at=now,
                 ))
+                session.flush()
+                session.add(PlatformAccountConfirmation(
+                    operator_id=platform_user_id, target_id=platform_user_id, action="suspend",
+                    reason="account-security", session_hash="b" * 64, code_hash="d" * 64,
+                    expires_at=now + timedelta(minutes=10),
+                ))
             with engine.connect() as snapshot_connection:
                 transaction = snapshot_connection.begin()
                 snapshot_connection.execute(
@@ -920,6 +1026,11 @@ def test_postgresql_migration_and_tenant_scope(tmp_path: Path) -> None:
                 with restore_engine.connect() as restored:
                     assert restored.scalar(text("SELECT count(*) FROM books")) == 2
                     assert restored.scalar(text("SELECT user_id FROM platform_roles")) == platform_user_id
+                    assert restored.scalar(text("SELECT count(*) FROM platform_account_confirmations")) == 0
+                    assert restored.scalar(text("""
+                        SELECT has_function_privilege('bookpile_runtime',
+                            'platform_actions.apply_account_action(uuid, uuid, text, text, timestamptz)', 'EXECUTE')
+                    """)) is True
                     assert restored.execute(text(
                         "SELECT credential_id, public_key, sign_count, bootstrap_expires_at <= now(), "
                         "challenge, challenge_session_id, challenge_expires_at, session_hash, csrf_hash, "

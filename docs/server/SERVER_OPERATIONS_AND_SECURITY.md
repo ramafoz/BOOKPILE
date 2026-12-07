@@ -1779,6 +1779,38 @@ admin sessions, the approved origin and both CSRF tokens. Account identifiers
 needed to request a detail stay in the request body. Successful query responses
 are not cacheable. The queries leave the administrative expiry deadline intact.
 
+### Suspend, reactivate or sign out a Server account
+
+Apply migration `0031_admin_account_actions` before using the actions in the
+account detail. To expose suspension and reactivation, set
+`BOOKPILE_SERVER_ADMIN_OPERATOR_EMAIL` in the approved API runtime configuration
+to the separate operator mailbox. Use the existing authenticated TLS SMTP
+configuration. The capability is unavailable if the mailbox is absent,
+invalid or matches the acting administrator's ordinary account address.
+Keep the offline platform-administration file and its migrator credential
+outside the API runtime configuration.
+
+Open the intended account in **View accounts** and choose the action and a
+reason. Use a disposable account for staging. The console permits these
+actions on verified ordinary accounts. Platform administrators remain under
+the offline platform-role procedure. Suspension closes all existing sessions
+and prevents new sign-ins. Reactivation allows a fresh sign-in and keeps the
+old sessions closed. **Sign out on all devices** closes existing sessions
+while leaving the account active.
+
+For suspension or reactivation, send the confirmation code and enter it from
+the operator mailbox within ten minutes. It is bound to the current admin
+session, target account, action and reason. A successful action consumes it.
+All three actions prompt for the registered passkey before submitting the
+change. A successful action consumes that reverification. Closing sessions
+alone does not require the mailbox code.
+
+The immutable audit entry records the operator, opaque target, action, reason
+and result. A failure to commit the audit entry rolls back the account and
+session changes. Restoring a backup clears outstanding confirmations. Removing
+the feature through an application rollback does not revert account state or
+revive old sessions.
+
 ### Create an account invitation from the console
 
 Apply migration `0030_admin_invitation_creation` before exposing creation.

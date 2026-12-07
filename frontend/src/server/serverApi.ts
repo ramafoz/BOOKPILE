@@ -748,7 +748,11 @@ export type AdminAccountDetail = AdminAccountSummary & {
   last_successful_login_at: string | null;
   storage_used_bytes: number | null;
   storage_limit_bytes: number | null;
+  state_confirmation_available: boolean;
 };
+
+export type AdminAccountAction = "suspend" | "reactivate" | "revoke_sessions";
+export type AdminAccountReason = "account-security" | "policy-violation" | "support-request" | "review-complete";
 
 export type AdminAccountPage = { accounts: AdminAccountSummary[]; next_offset: number | null };
 export type CreatedAdminAccountInvitation = { invitation_id: string; raw_token: string; expires_at: string };
@@ -781,6 +785,14 @@ export const serverApi = {
     "/admin/accounts/detail",
     { method: "POST", headers: adminCsrfHeaders(), body: JSON.stringify({ account_id: accountId }) }, true,
   ),
+  requestAdminAccountStateConfirmation: (accountId: string, action: Exclude<AdminAccountAction, "revoke_sessions">,
+    reason: AdminAccountReason) => request<void>("/admin/accounts/request-state-confirmation", {
+    method: "POST", headers: adminCsrfHeaders(), body: JSON.stringify({ account_id: accountId, action, reason }),
+  }, true),
+  applyAdminAccountAction: (accountId: string, action: AdminAccountAction, reason: AdminAccountReason,
+    confirmation?: string) => request<void>("/admin/accounts/apply-action", {
+    method: "POST", headers: adminCsrfHeaders(), body: JSON.stringify({ account_id: accountId, action, reason, confirmation }),
+  }, true),
   adminStepUpOptions: () => request<{ public_key: PublicKeyCredentialRequestOptionsJSON }>(
     "/admin/access/step-up/options", { method: "POST", headers: adminCsrfHeaders() }, true,
   ),

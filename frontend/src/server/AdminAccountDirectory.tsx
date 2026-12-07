@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import AdminAccountActions from "./AdminAccountActions";
 import { useLocale } from "./LocaleContext";
 import { type AppLocale, formatLocalDateTime, intlLocale } from "./locale";
-import { type AdminAccountDetail, type AdminAccountPage, type AdminAccountSummary, serverApi } from "./serverApi";
+import { type AdminAccountAction, type AdminAccountDetail, type AdminAccountPage, type AdminAccountSummary, serverApi } from "./serverApi";
 
 type DirectoryCopy = {
   title: string;
@@ -95,9 +96,10 @@ const copy: Record<AppLocale, DirectoryCopy> = {
   },
 };
 
-export default function AdminAccountDirectory({ busy, run }: {
+export default function AdminAccountDirectory({ busy, run, verifyWithKey }: {
   busy: boolean;
   run: (action: () => Promise<void>) => Promise<void>;
+  verifyWithKey?: () => Promise<void>;
 }) {
   const { locale } = useLocale();
   const words = copy[locale];
@@ -127,6 +129,16 @@ export default function AdminAccountDirectory({ busy, run }: {
       .format(bytes / divisor);
   }
 
+  function updateState(action: AdminAccountAction, accountId: string) {
+    if (action === "revoke_sessions") return;
+    const state = action === "suspend" ? "suspended" : "active";
+    setDetail((current) => current?.account_id === accountId ? { ...current, state } : current);
+    setPage((current) => current && {
+      ...current,
+      accounts: current.accounts.map((account) => account.account_id === accountId ? { ...account, state } : account),
+    });
+  }
+
   return <section className="server-admin-accounts" aria-labelledby="admin-accounts-heading" aria-busy={busy}>
     <h3 id="admin-accounts-heading" tabIndex={-1} ref={heading}>{detail?.username ?? words.title}</h3>
     {detail ? <>
@@ -140,6 +152,8 @@ export default function AdminAccountDirectory({ busy, run }: {
         <dt>{words.usage}</dt><dd>{formatBytes(detail.storage_used_bytes)}</dd>
         <dt>{words.quota}</dt><dd>{formatBytes(detail.storage_limit_bytes)}</dd>
       </dl>
+      {verifyWithKey && <AdminAccountActions key={detail.account_id} account={detail} busy={busy} run={run}
+        verifyWithKey={verifyWithKey} onApplied={(action) => updateState(action, detail.account_id)} />}
       <button type="button" disabled={busy} onClick={() => setDetail(null)}>{words.back}</button>
     </> : page ? <>
       {page.accounts.length ? <ul>
