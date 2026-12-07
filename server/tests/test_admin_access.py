@@ -22,7 +22,7 @@ from bookpile_server.database import get_session
 from bookpile_server.main import create_app
 from bookpile_server.models import (
     AccountStorageEntitlement, AdminSecurityCase, AdminSecurityCaseEvent, Library, LibraryMembership, LibraryStorageAllocation,
-    PlatformAdminAccess, PlatformRole, SecurityEvent, User, UserProfile, UserProfileImage, UserSession,
+    PlatformAdminAccess, PlatformRole, RateLimitBucket, SecurityEvent, User, UserProfile, UserProfileImage, UserSession,
 )
 from bookpile_server.services.auth import hash_session_secret
 from bookpile_server.services.storage_accounting import calculate_account_data_bytes
@@ -216,6 +216,76 @@ def test_console_evidence_projection_rejects_an_extra_sensitive_field(monkeypatc
     monkeypatch.setattr(console_evidence, "exchange", exchange)
     with pytest.raises(console_evidence.EvidenceUnavailable):
         console_evidence.list_events({})
+
+
+def test_reveal_requires_linked_event_fresh_single_use_step_up_and_audit(operator, session, monkeypatch):
+    browser, user_id, _, _ = operator
+    active = synthetic_case(session)
+    closed = synthetic_case(session, closed=True)
+    foreign = synthetic_case(session)
+    event_id = "d" * 64
+    session.add_all([
+        AdminSecurityCaseEvent(case_id=active.id, event_id=event_id),
+        AdminSecurityCaseEvent(case_id=closed.id, event_id=event_id),
+    ])
+    session.commit()
+    payload = {"case_id": str(active.id), "event_id": event_id, "reason": "confirm_attribution"}
+    url = f"{CASES}/reveal"
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_SECURITY_CASES_ENABLED", "true")
+    get_settings.cache_clear()
+    assert browser.post(url, json=payload).status_code == 404
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_SECURITY_IP_REVEAL_ENABLED", "true")
+    get_settings.cache_clear()
+    assert browser.post(url, json=payload).status_code == 403
+    access = prepare(session, user_id)
+    assert browser.post(url, json=payload).status_code == 401
+    key = Authenticator()
+    headers = open_session(browser, key)
+    assert browser.post(url, headers=headers, json=payload).status_code == 403
+    calls = []
+
+    def broker(context, selected, reason, deadline):
+        calls.append((context, selected, reason, deadline))
+        if len(calls) == 1:
+            raise console_evidence.EvidenceUnavailable
+        return "192.0.2.41"
+
+    monkeypatch.setattr(console_evidence, "reveal_address", broker)
+    proof = step_up_proof(browser, headers, key)
+    assert browser.post(f"{PREFIX}/step-up/verify", headers=headers, json=proof).status_code == 200
+    access.step_up_verified_at = datetime.now(UTC) - timedelta(minutes=5)
+    session.commit()
+    assert browser.post(url, headers=headers, json=payload).status_code == 403
+    proof = step_up_proof(browser, headers, key)
+    assert browser.post(f"{PREFIX}/step-up/verify", headers=headers, json=proof).status_code == 200
+    assert browser.post(url, json=payload).status_code == 403
+    for rejected_case in (closed.id, foreign.id, uuid4()):
+        assert browser.post(url, headers=headers, json={
+            **payload, "case_id": str(rejected_case),
+        }).status_code == 409
+    assert browser.post(url, headers=headers, json={**payload, "reason": ""}).status_code == 400
+    assert browser.post(url, headers=headers, json={**payload, "ip": "192.0.2.41"}).status_code == 400
+    assert browser.post(url, headers=headers, json={**payload, "event_id": [event_id]}).status_code == 429
+    assert not calls
+    # Start with a fresh bucket for the audit-failure and single-use assertions.
+    session.execute(delete(RateLimitBucket))
+    session.commit()
+    assert browser.post(url, headers=headers, json={**payload, "event_id": [event_id]}).status_code == 400
+    failed = browser.post(url, headers=headers, json=payload)
+    assert failed.status_code == 503 and "client_ip" not in failed.json()
+    assert browser.post(url, headers=headers, json=payload).status_code == 403
+    proof = step_up_proof(browser, headers, key)
+    assert browser.post(f"{PREFIX}/step-up/verify", headers=headers, json=proof).status_code == 200
+    result = browser.post(url, headers=headers, json=payload)
+    assert result.status_code == 200 and result.headers["Cache-Control"] == "no-store"
+    assert result.json() == {"client_ip": "192.0.2.41"}
+    assert calls[-1][:3] == ({
+        "operator": str(user_id), "incident": f"INC-{str(active.id).upper()}",
+        "window_start": admin_access.utc_value(active.window_start).isoformat(),
+        "window_end": admin_access.utc_value(active.window_end).isoformat(),
+    }, event_id, "confirm_attribution")
+    assert browser.post(url, headers=headers, json=payload).status_code == 403
+    assert browser.post(f"{PREFIX}/step-up/verify", headers=headers, json=proof).status_code == 403
 
 
 def test_explicit_role_and_webauthn_preserve_library_permissions(operator, session):

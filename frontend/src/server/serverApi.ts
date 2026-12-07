@@ -784,6 +784,7 @@ export type AdminSecurityEvent = {
   health_class: "live" | "ready" | "other";
   outcome: "observed";
 };
+export type AdminIpRevealReason = "confirm_attribution" | "contain_abuse" | "validate_mitigation";
 
 function securityCaseRequest<T>(action: string, payload: object) {
   return request<T>(`/admin/security-cases/${action}`, {
@@ -826,7 +827,10 @@ export const serverApi = {
   verifyAdminAccess: (credential: unknown, confirmation?: string) => request<{ registered: boolean }>(
     "/admin/access/verify", { method: "POST", body: JSON.stringify({ credential, confirmation }) }, true,
   ),
-  adminSession: () => request<{ expires_at: string; absolute_expires_at: string; security_cases_enabled?: boolean }>(
+  adminSession: () => request<{
+    expires_at: string; absolute_expires_at: string;
+    security_cases_enabled?: boolean; security_ip_reveal_enabled?: boolean;
+  }>(
     "/admin/access/session", { method: "POST", headers: adminCsrfHeaders() }, true,
   ),
   adminSecurityCases: (status: "open" | "closed") =>
@@ -835,6 +839,8 @@ export const serverApi = {
     securityCaseRequest<{ case_id: string }>("open", { window_start, window_end }),
   closeAdminSecurityCase: (case_id: string) => securityCaseRequest<void>("close", { case_id }),
   adminSecurityCaseEvents: (case_id: string) => securityCaseRequest<{ events: AdminSecurityEvent[] }>("events", { case_id }),
+  revealAdminSecurityCaseIp: (case_id: string, event_id: string, reason: AdminIpRevealReason) =>
+    securityCaseRequest<{ client_ip: string }>("reveal", { case_id, event_id, reason }),
   adminHealth: () => request<AdminHealth>(
     "/admin/access/health", { method: "POST", headers: adminCsrfHeaders(), cache: "no-store" }, true,
   ),

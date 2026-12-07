@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import AdminSecurityIpReveal from "./AdminSecurityIpReveal";
 import { useLocale } from "./LocaleContext";
 import { type AppLocale, formatLocalDateTime } from "./locale";
 import { type AdminSecurityCase, type AdminSecurityEvent, serverApi } from "./serverApi";
@@ -19,9 +20,13 @@ const copy: Record<AppLocale, Labels> = {
   zh: ["安全事件调查", "进行中", "已关闭", "开始（本地时间）", "结束（本地时间）", "开启调查", "关闭调查", "查看事件", "刷新", "没有调查", "没有事件", "显示最近 20 项调查", "健康检查请求", "扫描探测", "已观测", "客户端关联码", "修订版本", "事件时间", "请选择过去不超过 15 分钟的时段。"],
 };
 
-type Props = { busy: boolean; run: (action: () => Promise<void>) => Promise<void> };
+type Props = {
+  busy: boolean;
+  run: (action: () => Promise<void>) => Promise<void>;
+  verifyWithKey?: () => Promise<void>;
+};
 
-export default function AdminSecurityCases({ busy, run }: Props) {
+export default function AdminSecurityCases({ busy, run, verifyWithKey }: Props) {
   const { locale } = useLocale();
   const [title, open, closed, from, until, create, close, review, refresh, noCases, noEvents,
     truncated, health, scanner, observed, correlation, revision, eventTime, interval] = copy[locale];
@@ -32,10 +37,12 @@ export default function AdminSecurityCases({ busy, run }: Props) {
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [invalid, setInvalid] = useState(false);
+  const [revealTarget, setRevealTarget] = useState<string | null>(null);
 
   async function load(next: "open" | "closed") {
     setSelected(null);
     setEvents(null);
+    setRevealTarget(null);
     setResult(null);
     setStatus(next);
     setResult(await serverApi.adminSecurityCases(next));
@@ -60,11 +67,14 @@ export default function AdminSecurityCases({ busy, run }: Props) {
 
   function showEvents(item: AdminSecurityCase) {
     setEvents(null);
+    setRevealTarget(null);
     setSelected(item.id);
     void run(async () => setEvents((await serverApi.adminSecurityCaseEvents(item.id)).events));
   }
 
-  return <details>
+  return <details onToggle={(event) => {
+    if (!event.currentTarget.open) setRevealTarget(null);
+  }}>
     <summary>{title}</summary>
     <form className="server-form" onSubmit={openCase}>
       <label className="server-field">{from}
@@ -107,7 +117,22 @@ export default function AdminSecurityCases({ busy, run }: Props) {
             <dt>{correlation}</dt><dd>{event.client_correlation}</dd>
             <dt>{revision}</dt><dd>{event.deployment_revision}</dd>
           </dl>
+          {verifyWithKey && <div>
+            <button type="button" disabled={busy} aria-expanded={revealTarget === event.event_id}
+              onClick={() => setRevealTarget(revealTarget === event.event_id ? null : event.event_id)}>
+              {ipActions[locale]}
+            </button>
+            {revealTarget === event.event_id && <AdminSecurityIpReveal caseId={item.id} eventId={event.event_id}
+              busy={busy} run={run} verifyWithKey={verifyWithKey} />}
+          </div>}
         </li>)}</ul>)}
     </section>)}
   </details>;
 }
+
+const ipActions: Record<AppLocale, string> = {
+  en: "Reveal client IP", es: "Mostrar IP del cliente", gl: "Amosar o IP do cliente",
+  pt: "Mostrar IP do cliente", ca: "Mostra la IP del client", it: "Mostra l’IP del client",
+  fr: "Afficher l’IP du client", eu: "Erakutsi bezeroaren IPa", oc: "Mostrar era IP deth client",
+  zh: "显示客户端 IP",
+};

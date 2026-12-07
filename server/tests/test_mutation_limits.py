@@ -271,6 +271,7 @@ def test_every_unsafe_route_has_an_explicit_mutation_disposition() -> None:
         "admin_open_security_case",
         "admin_close_security_case",
         "admin_list_security_case_events",
+        "admin_reveal_security_case_client_ip",
         "admin_session",
         "admin_logout",
         # These authenticated POST requests are read-only.
