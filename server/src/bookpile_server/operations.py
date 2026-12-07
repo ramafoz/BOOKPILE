@@ -13,6 +13,7 @@ from .models import (
     AccountActionToken,
     AccountDeletionTombstone,
     AccountInvitation,
+    AdminSecurityCase,
     EmailOutboxMessage,
     LibraryImportJob,
     LibraryInvitation,
@@ -47,6 +48,7 @@ class MaintenanceResult:
     removed_library_invitations: int = 0
     removed_outbox_messages: int = 0
     removed_security_events: int = 0
+    removed_admin_security_cases: int = 0
     removed_export_files: int = 0
     private_object_orphan_candidates: int = 0
     removed_private_object_orphans: int = 0
@@ -197,6 +199,9 @@ def run_maintenance(
             SecurityEvent.occurred_at <= moment - timedelta(days=180)
         )
     ).rowcount
+    removed_admin_security_cases = session.execute(
+        delete(AdminSecurityCase).where(AdminSecurityCase.window_end <= moment - timedelta(days=14))
+    ).rowcount
     session.commit()
 
     orphan_candidates = 0
@@ -229,6 +234,7 @@ def run_maintenance(
         removed_library_invitations=removed_library_invitations or 0,
         removed_outbox_messages=removed_outbox_messages or 0,
         removed_security_events=removed_security_events or 0,
+        removed_admin_security_cases=removed_admin_security_cases or 0,
         removed_export_files=removed_export_files,
         private_object_orphan_candidates=orphan_candidates,
         removed_private_object_orphans=removed_orphans,

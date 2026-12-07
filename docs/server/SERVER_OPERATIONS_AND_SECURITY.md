@@ -897,7 +897,34 @@ root-owned immutable-audit recorder before reading a log, allows only a
 IP selected by its keyed opaque event ID. A missing or rejecting recorder means
 no log read and no disclosure; journald or a local append-only file is not an
 acceptable replacement. The host path was installed and accepted with A3 on
-2026-11-24. The A4 console-mediated path remains unimplemented.
+2026-11-24.
+
+#### Review normalized security incidents in the Server console
+
+The case view is off by default. After a reviewed staging deployment with a
+verified backup and the existing D3-L and A3 host prerequisites, install the
+reviewed `bookpile-raw-evidence-access.py` over the existing command and the
+root-owned, non-writable `bookpile-console-evidence.py` in
+`/usr/local/libexec/bookpile/`. Install the two
+`bookpile-console-evidence` systemd units from the reviewed revision without
+the `.example` suffix. Start the socket and check that its owner is root,
+its group ID is 10001 (the API container group), its mode is 0660, and only
+the API mounts its dedicated directory. Preserve the existing D6 log, HMAC
+key, validator, A3 socket and audit bridge permissions.
+
+When explicitly authorized, set `BOOKPILE_SERVER_ADMIN_SECURITY_CASES_ENABLED=true`
+in the API runtime settings and recreate the API. In `/admin-access`, sign
+in with a passkey, open **Security incidents**, and open a case using the
+past interval under investigation (up to 15 minutes). Refresh or filter
+cases by state. **Review events** returns at most 20 normalized events for
+an open case. If the window contains more events, close the case and open
+one with a narrower interval. Closing records the transition and stops
+evidence access for that case.
+
+To disable the capability, turn off the setting, recreate the API and stop
+the dedicated socket. The existing host-only command and A3 services remain
+available. Use synthetic evidence for an initial rehearsal and keep only
+redacted results.
 
 ### A3 immutable administration audit
 

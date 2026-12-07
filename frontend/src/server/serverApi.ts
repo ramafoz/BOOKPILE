@@ -767,6 +767,29 @@ export type AdminStorageCapacity = {
   remaining_quota_bytes: number;
 };
 export type CreatedAdminAccountInvitation = { invitation_id: string; raw_token: string; expires_at: string };
+export type AdminSecurityCase = {
+  id: string;
+  reference: string;
+  opened_at: string;
+  closed_at: string | null;
+  window_start: string;
+  window_end: string;
+};
+export type AdminSecurityEvent = {
+  event_id: string;
+  occurred_at: string;
+  deployment_revision: string;
+  client_correlation: string;
+  event_class: "health_request" | "scanner_probe";
+  health_class: "live" | "ready" | "other";
+  outcome: "observed";
+};
+
+function securityCaseRequest<T>(action: string, payload: object) {
+  return request<T>(`/admin/security-cases/${action}`, {
+    method: "POST", headers: adminCsrfHeaders(), body: JSON.stringify(payload), cache: "no-store",
+  }, true);
+}
 
 type HealthStatus = "ready" | "attention";
 type HealthReport<T> =
@@ -803,9 +826,15 @@ export const serverApi = {
   verifyAdminAccess: (credential: unknown, confirmation?: string) => request<{ registered: boolean }>(
     "/admin/access/verify", { method: "POST", body: JSON.stringify({ credential, confirmation }) }, true,
   ),
-  adminSession: () => request<{ expires_at: string; absolute_expires_at: string }>(
+  adminSession: () => request<{ expires_at: string; absolute_expires_at: string; security_cases_enabled?: boolean }>(
     "/admin/access/session", { method: "POST", headers: adminCsrfHeaders() }, true,
   ),
+  adminSecurityCases: (status: "open" | "closed") =>
+    securityCaseRequest<{ cases: AdminSecurityCase[]; truncated: boolean }>("query", { status }),
+  openAdminSecurityCase: (window_start: string, window_end: string) =>
+    securityCaseRequest<{ case_id: string }>("open", { window_start, window_end }),
+  closeAdminSecurityCase: (case_id: string) => securityCaseRequest<void>("close", { case_id }),
+  adminSecurityCaseEvents: (case_id: string) => securityCaseRequest<{ events: AdminSecurityEvent[] }>("events", { case_id }),
   adminHealth: () => request<AdminHealth>(
     "/admin/access/health", { method: "POST", headers: adminCsrfHeaders(), cache: "no-store" }, true,
   ),

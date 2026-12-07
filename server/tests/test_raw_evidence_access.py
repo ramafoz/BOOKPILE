@@ -77,6 +77,33 @@ def test_normalized_list_never_discloses_client_addresses() -> None:
     assert "192.0.2.10" not in serialized
     assert "2001:db8::10" not in serialized
     assert all(len(item["event_id"]) == 64 for item in result["events"])
+    assert all(len(item["client_correlation"]) == 64 for item in result["events"])
+
+
+def test_console_broker_lists_only_and_reuses_the_committed_audit_pipeline():
+    broker = runpy.run_path(str(SCRIPT.with_name("bookpile-console-evidence.py")))
+    request = {
+        "operation": "list", "operator": "00000000-0000-0000-0000-000000000001",
+        "incident": "INC-SYNTHETIC", "window_start": _context()["start"].isoformat(),
+        "window_end": _context()["end"].isoformat(),
+    }
+    trace = []
+
+    def write_audit(payload):
+        trace.append(payload["result"])
+        assert payload["action"] == "console_evidence_list"
+
+    def read_events(_):
+        trace.append("read")
+        return [_event(0)]
+
+    evidence = {**MODULE, "_read_key": lambda _: KEY, "read_events": read_events, "audit_record": write_audit}
+    result = broker["respond"](request, evidence)
+    assert trace == ["attempted", "read", "succeeded"]
+    assert result["privacy"] == "normalized_without_client_ip"
+    assert "client_ip" not in result["events"][0]
+    with pytest.raises(ValueError):
+        broker["respond"]({**request, "operation": "reveal"}, evidence)
 
 
 def test_reveal_requires_and_returns_exactly_one_retained_event() -> None:

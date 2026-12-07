@@ -108,6 +108,62 @@ TEST_DATABASE_URL = os.getenv("BOOKPILE_SERVER_TEST_DATABASE_URL")
 RESTORE_TEST_DATABASE_URL = os.getenv("BOOKPILE_SERVER_RESTORE_TEST_DATABASE_URL")
 
 
+@pytest.mark.skipif(not TEST_DATABASE_URL, reason="Disposable PostgreSQL database required")
+def test_postgresql_security_case_lifecycle_and_audit(monkeypatch):
+    url = make_url(TEST_DATABASE_URL)
+    assert url.get_backend_name() == "postgresql" and (url.database or "").endswith("_test")
+    monkeypatch.setenv("BOOKPILE_SERVER_DATABASE_URL", TEST_DATABASE_URL)
+    engine = create_engine(url)
+    alembic = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    alembic.set_main_option("sqlalchemy.url", url.render_as_string(hide_password=False).replace("%", "%%"))
+    try:
+        command.upgrade(alembic, "head")
+        with Session(engine) as session, session.begin():
+            now = session.scalar(text("SELECT clock_timestamp()"))
+            operator = User(username="d6_operator", email="d6-operator@example.test",
+                            password_hash="unused", state="active", email_verified_at=now)
+            session.add(operator)
+            session.flush()
+            operator_id = operator.id
+            session.execute(text("INSERT INTO platform_roles (user_id, role) VALUES (:id, 'SYSTEM_ADMIN')"),
+                            {"id": operator_id})
+        case_id = uuid4()
+        call = text("SELECT platform_actions.change_security_case(:operator, :id, :deadline, :start, :end)")
+        data = {"operator": operator_id, "id": case_id, "deadline": now + timedelta(minutes=5),
+                "start": now - timedelta(minutes=3), "end": now - timedelta(minutes=1)}
+        with engine.begin() as connection:
+            connection.execute(text("SET LOCAL ROLE bookpile_runtime"))
+            assert connection.scalar(call, {**data, "operator": uuid4()}) == "unavailable"
+            assert connection.scalar(call, data) == "saved"
+            assert connection.scalar(text("SELECT closed_at FROM admin_security_cases WHERE id = :id"), data) is None
+        with engine.begin() as connection:
+            connection.execute(text("""
+                ALTER TABLE admin_audit.entries ADD CONSTRAINT test_deny_security_case_close
+                    CHECK (action <> 'security_case.close') NOT VALID
+            """))
+        with pytest.raises(DBAPIError), engine.begin() as connection:
+            connection.execute(text("SET LOCAL ROLE bookpile_runtime"))
+            connection.scalar(call, {**data, "start": None, "end": None})
+        with engine.begin() as connection:
+            assert connection.scalar(text("SELECT closed_at FROM admin_security_cases WHERE id = :id"), data) is None
+            connection.execute(text("ALTER TABLE admin_audit.entries DROP CONSTRAINT test_deny_security_case_close"))
+            connection.execute(text("SET LOCAL ROLE bookpile_runtime"))
+            assert connection.scalar(call, {**data, "start": None, "end": None}) == "saved"
+        with engine.connect() as connection:
+            assert connection.execute(text("""
+                SELECT action, result FROM admin_audit.entries WHERE correlation_id = :reference ORDER BY sequence_id
+            """), {"reference": f"INC-{str(case_id).upper()}"}).all() == [
+                ("security_case.open", "succeeded"), ("security_case.close", "succeeded"),
+            ]
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DROP SCHEMA IF EXISTS platform_actions CASCADE"))
+            connection.execute(text("DROP SCHEMA IF EXISTS admin_audit CASCADE"))
+            connection.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+            connection.execute(text("CREATE SCHEMA public"))
+        engine.dispose()
+
+
 def _request_general_api_limit_from_process(
     database_url: str,
     ready_queue,

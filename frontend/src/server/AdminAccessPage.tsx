@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import AdminAccountDirectory from "./AdminAccountDirectory";
+import AdminSecurityCases from "./AdminSecurityCases";
 import AdminServiceHealth from "./AdminServiceHealth";
 import AdminStorageCapacityView from "./AdminStorageCapacity";
 import { authenticatedCopy } from "./authenticatedCopy";
@@ -57,6 +58,7 @@ export default function AdminAccessPage() {
   const [error, setError] = useState("");
   const [registered, setRegistered] = useState(false);
   const [expires, setExpires] = useState<string | null>(null);
+  const [securityCasesEnabled, setSecurityCasesEnabled] = useState(false);
   const [invitationId, setInvitationId] = useState("");
   const [invitationRevoked, setInvitationRevoked] = useState(false);
   const [createdInvitation, setCreatedInvitation] = useState<CreatedAdminAccountInvitation | null>(null);
@@ -78,8 +80,15 @@ export default function AdminAccessPage() {
 
   function clearSession() {
     setExpires(null);
+    setSecurityCasesEnabled(false);
     setCreatedInvitation(null);
     setCopyStatus(null);
+  }
+
+  async function checkSession() {
+    const session = await serverApi.adminSession();
+    setExpires(session.expires_at);
+    setSecurityCasesEnabled(session.security_cases_enabled === true);
   }
 
   async function run(action: () => Promise<void>) {
@@ -122,7 +131,7 @@ export default function AdminAccessPage() {
       if (!(credential instanceof PublicKeyCredential)) throw new Error();
       const result = await serverApi.verifyAdminAccess(credential.toJSON(), code || undefined);
       setRegistered(result.registered);
-      if (!result.registered) setExpires((await serverApi.adminSession()).expires_at);
+      if (!result.registered) await checkSession();
     });
   }
 
@@ -185,6 +194,7 @@ export default function AdminAccessPage() {
     {expires && <AdminStorageCapacityView busy={busy} run={runSessionAction} />}
     {expires && <AdminAccountDirectory busy={busy} run={runSessionAction}
       verifyWithKey={supported ? verifyWithKey : undefined} />}
+    {expires && securityCasesEnabled && <AdminSecurityCases busy={busy} run={runSessionAction} />}
     {supported && expires && <div className="server-form">
       <button type="button" className="server-submit" disabled={busy} onClick={createInvitation}>
         {invitationText("createAccountInvitation")}
@@ -230,7 +240,7 @@ export default function AdminAccessPage() {
     <div className="server-card-links">
       <button type="button" disabled={busy} onClick={() => { void run(async () => {
         clearSession();
-        setExpires((await serverApi.adminSession()).expires_at);
+        await checkSession();
       }); }}>{words.check}</button>
       <button type="button" disabled={busy} onClick={() => { void run(async () => {
         clearSession();

@@ -42,11 +42,15 @@ recorded result. Copy only the minimum matching lines into an incident record,
 redact client addresses when they are not necessary, and never paste the full
 file into chat or a ticket.
 
-The future web console is a different boundary. It may display normalized
-events and, after WebAuthn step-up, reveal the single retained IP field of one
-event in one open incident. It must not provide raw-log access, arbitrary IP
-search, bulk listing or export. That console rehearsal remains open until A3
-and A4 exist; this policy does not claim that capability is implemented.
+The web console is a separate boundary. Its case view uses the fixed D6
+source through the dedicated host socket. It records an incident identifier,
+a bounded UTC window and opaque event identifiers. The normalized projection
+includes a keyed client correlation and no client address. Cases and event
+links expire through hourly maintenance after the 14-day window. Lifecycle
+and evidence access entries follow the independent A3 retention policy.
+The console accepts neither raw logs nor IP searches, bulk address requests
+or exports. After WebAuthn step-up, policy permits disclosing one retained IP
+for one event associated with an open incident.
 
 ## Dormant host-access control
 

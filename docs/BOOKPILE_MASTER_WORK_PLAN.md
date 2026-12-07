@@ -1141,6 +1141,10 @@ rollback restores the forward configuration.
   confirmed host publication and display of all five sections.
 - [ ] Display filtered security cases and normalized events with time, event
   class, outcome, pseudonymous client correlation and deployment revision.
+  The Server implementation opens and closes bounded D6 cases with an A3
+  record, filters open and closed cases and associates reviewed opaque event
+  identifiers with their case. The API obtains the IP-free projection from
+  the dedicated host socket. The staging browser rehearsal is pending.
 - [ ] Permit audited reveal of one retained client-IP field from one normalized
   security event only for an explicitly opened incident and after current
   WebAuthn step-up. The endpoint accepts the incident ID and event ID, not an IP
@@ -1459,8 +1463,13 @@ artefact during backup verification. The existing public revision remained
 ready. A local regression recreated the SDK exception using a disposable
 `503` response carrying an optional checksum header. With the compatibility
 setting, the SDK retried the read, verified the intact artefact and rejected
-different bytes without replacing the verified file. A guarded staging
-deployment with the adjusted backup client remains to be demonstrated.
+different bytes without replacing the verified file. On 2026-12-07,
+staging readiness reported `e26dfd679768541196136f026e6e566d0ced6a0b`
+with database and private objects ready. The operator separately ran
+verification with the new backup image against the backup referenced by the
+deployment marker. It returned `verified: true` for 434 artefacts (the
+database and 433 objects). The transient `503` retry itself was exercised
+by the local automated fixture.
 
 ### I4 — Data separation and portability
 

@@ -89,6 +89,17 @@ BEGIN
         REVOKE ALL ON public.platform_roles FROM PUBLIC, bookpile_runtime;
         GRANT SELECT ON public.platform_roles TO bookpile_runtime;
     END IF;
+    IF to_regprocedure('platform_actions.change_security_case(uuid, uuid, timestamptz, timestamptz, timestamptz)') IS NOT NULL THEN
+        ALTER FUNCTION platform_actions.change_security_case(uuid, uuid, timestamptz, timestamptz, timestamptz)
+            OWNER TO bookpile_admin_audit_owner;
+        REVOKE ALL ON FUNCTION platform_actions.change_security_case(uuid, uuid, timestamptz, timestamptz, timestamptz)
+            FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION platform_actions.change_security_case(uuid, uuid, timestamptz, timestamptz, timestamptz)
+            TO bookpile_runtime;
+        REVOKE INSERT, UPDATE ON public.admin_security_cases FROM bookpile_runtime;
+        REVOKE UPDATE, DELETE ON public.admin_security_case_events FROM bookpile_runtime;
+        GRANT SELECT, INSERT, UPDATE ON public.admin_security_cases TO bookpile_admin_audit_owner;
+    END IF;
     IF to_regprocedure('platform_actions.apply_account_action(uuid, uuid, text, text, timestamptz)') IS NOT NULL THEN
         ALTER FUNCTION platform_actions.apply_account_action(uuid, uuid, text, text, timestamptz)
             OWNER TO bookpile_admin_audit_owner;
@@ -143,6 +154,9 @@ BEGIN
         END IF;
         IF to_regclass('public.account_suspensions') IS NOT NULL THEN
             GRANT SELECT ON public.account_suspensions TO bookpile_backup;
+        END IF;
+        IF to_regclass('public.admin_security_cases') IS NOT NULL THEN
+            GRANT SELECT ON public.admin_security_cases, public.admin_security_case_events TO bookpile_backup;
         END IF;
     END IF;
 END
