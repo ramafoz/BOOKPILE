@@ -6,9 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
+from ...config import get_settings
 from ...models import AccountStorageEntitlement, Library, LibraryStorageAllocation, PlatformRole, SecurityEvent, User
 from ...services.auth import utc_value
 from ...services.storage_accounting import calculate_account_data_bytes
+from ...services.suspension_notices import account_review_mailbox
 from ..dependencies import CurrentAuthDependency, SessionDependency
 from .admin_account_actions import operator_mailbox
 from .admin_access import AdminSession, require_admin_origin
@@ -48,6 +50,7 @@ class AccountDetail(AccountSummary):
     storage_used_bytes: int | None
     storage_limit_bytes: int | None
     state_confirmation_available: bool
+    suspension_review_available: bool
 
 
 def account_summary_query():
@@ -100,4 +103,5 @@ def account_detail(payload: AccountDetailRequest, _access: AdminSession, context
         last_successful_login_at=utc_value(row.last_login) if row.last_login is not None else None,
         storage_used_bytes=storage_used_bytes,
         state_confirmation_available=operator_mailbox(context.user_session.user.email) is not None,
+        suspension_review_available=account_review_mailbox(get_settings()) is not None,
     )

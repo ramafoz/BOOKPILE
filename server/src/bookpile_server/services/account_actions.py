@@ -11,14 +11,16 @@ from ..email_templates import (
     resolve_email_locale,
     verification_email,
 )
-from ..models import AccountActionToken, User
+from ..models import AccountActionToken, AccountSuspension, User
 from ..repositories.account_actions import AccountActionRepository
 from ..security.identities import IdentityValidationError, normalize_email
 from ..security.passwords import PasswordPolicyError, hash_password
+from .suspension_notices import account_review_mailbox, suspension_notice
 
 
 EMAIL_VERIFICATION_LIFETIME = timedelta(hours=24)
 PASSWORD_RESET_LIFETIME = timedelta(minutes=30)
+SUSPENSION_NOTICE_RESEND_INTERVAL = timedelta(hours=1)
 
 
 def hash_action_token(token: str) -> str:
@@ -126,7 +128,12 @@ class AccountActionService:
         except IdentityValidationError:
             return
         user = self._repository.find_user_by_email(normalized)
-        if user is None or user.state != "active":
+        if user is None:
+            return
+        if user.state == "suspended":
+            self._resend_suspension_notice(user.id, normalized)
+            return
+        if user.state != "active":
             return
         raw_token, token = self._issue_token(
             user=user,
@@ -151,6 +158,29 @@ class AccountActionService:
                 account_action_token_id=token.id,
             )
         )
+        self._repository.commit()
+
+    def _resend_suspension_notice(self, user_id: UUID, email: str) -> None:
+        mailbox = account_review_mailbox(self._settings)
+        if mailbox is None:
+            return
+        # Account actions lock the same user row. This serializes public resend
+        # requests and prevents queuing a notice for an intervening reactivation.
+        user = self._repository.lock_user(user_id)
+        if user is None or user.email != email or user.state != "suspended" or user.email_verified_at is None:
+            return
+        pending = self._repository.get_suspension(user.id)
+        now = datetime.now(UTC)
+        if pending is None:
+            pending = AccountSuspension(user_id=user.id)
+            self._repository.add_suspension(pending)
+        if pending.reactivated_at is not None:
+            return
+        if (pending.last_notice_resent_at is not None
+            and now < utc_value(pending.last_notice_resent_at) + SUSPENSION_NOTICE_RESEND_INTERVAL):
+            return
+        pending.last_notice_resent_at = now
+        self._email_sender.send(suspension_notice(user, pending, mailbox))
         self._repository.commit()
 
     def reset_password(

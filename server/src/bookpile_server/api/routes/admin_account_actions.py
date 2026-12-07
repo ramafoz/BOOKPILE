@@ -10,10 +10,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from ...config import get_settings
 from ...email_delivery import EmailDeliveryError, EmailSender, OutgoingEmail, SmtpEmailSender
-from ...models import PlatformAccountConfirmation, PlatformRole, User
+from ...models import AccountSuspension, PlatformAccountConfirmation, PlatformRole, User
+from ...repositories.account_actions import AccountActionRepository
 from ...security.identities import IdentityValidationError, normalize_email
 from ...services.auth import hash_session_secret, utc_value
-from ..dependencies import CurrentAuthDependency, SessionDependency
+from ...services.suspension_notices import account_review_mailbox, reactivation_notice, suspension_notice
+from ..dependencies import CurrentAuthDependency, EmailSenderDependency, SessionDependency
 from .admin_access import (
     AdminSession, AdminStepUp, clear_step_up, limit_attempt, matches_secret, read_admin_json,
     require_admin_origin, step_up_deadline,
@@ -76,6 +78,8 @@ def request_state_confirmation(
     mailbox = operator_mailbox(context.user_session.user.email)
     if mailbox is None:
         raise HTTPException(503, "Operator confirmation is unavailable")
+    if payload.action == "suspend" and account_review_mailbox(get_settings()) is None:
+        raise HTTPException(503, "Account review contact is unavailable")
     required_state = "active" if payload.action == "suspend" else "suspended"
     target = session.scalar(select(User.id).where(
         User.id == payload.account_id, User.id != access.user_id,
@@ -115,11 +119,16 @@ def request_state_confirmation(
 @router.post("/apply-action", status_code=204, dependencies=[Depends(limit_attempt)], name="admin_apply_account_action")
 def apply_account_action(
     payload: Annotated[AccountActionRequest, Depends(read_account_action)], access: AdminStepUp,
-    context: CurrentAuthDependency, session: SessionDependency,
+    context: CurrentAuthDependency, session: SessionDependency, notification_sender: EmailSenderDependency,
 ) -> None:
     deadline = step_up_deadline(access)
     assert deadline is not None
     pending = None
+    review_mailbox = None
+    if payload.action == "suspend":
+        review_mailbox = account_review_mailbox(get_settings())
+        if review_mailbox is None:
+            raise HTTPException(503, "Account review contact is unavailable")
     if payload.action != "revoke_sessions":
         if operator_mailbox(context.user_session.user.email) is None:
             raise HTTPException(503, "Operator confirmation is unavailable")
@@ -145,10 +154,30 @@ def apply_account_action(
             raise HTTPException(409, "Account action is unavailable")
         if result != "applied":
             raise HTTPException(503, "Account action is unavailable")
+        if payload.action != "revoke_sessions":
+            repository = AccountActionRepository(session)
+            previous = repository.get_suspension(payload.account_id)
+            target = session.get(User, payload.account_id, populate_existing=True)
+            assert target is not None
+            if payload.action == "suspend":
+                assert review_mailbox is not None
+                if previous is not None:
+                    session.delete(previous)
+                    session.flush()
+                suspension = AccountSuspension(user_id=target.id, reason=payload.reason)
+                repository.add_suspension(suspension)
+                notification_sender.send(suspension_notice(target, suspension, review_mailbox))
+            else:
+                suspension = previous
+                if suspension is None:
+                    suspension = AccountSuspension(user_id=target.id)
+                    repository.add_suspension(suspension)
+                suspension.reactivated_at = target.updated_at
+                notification_sender.send(reactivation_notice(target, suspension, get_settings()))
         if pending is not None:
             session.delete(pending)
         clear_step_up(access)
         session.commit()
-    except SQLAlchemyError:
+    except (EmailDeliveryError, SQLAlchemyError):
         session.rollback()
         raise HTTPException(503, "Account action is unavailable") from None

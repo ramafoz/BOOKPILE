@@ -19,7 +19,9 @@ from .email_delivery import (
 from .models import (
     AccountActionToken,
     AccountDeletionTombstone,
+    AccountSuspension,
     EmailOutboxMessage,
+    User,
 )
 
 
@@ -78,6 +80,7 @@ class EmailPayloadCipher:
                 "html": email.html,
                 "message_key": email.message_key,
                 "purpose": email.purpose,
+                "reply_to": email.reply_to,
             },
             separators=(",", ":"),
         ).encode("utf-8")
@@ -98,6 +101,8 @@ class EmailPayloadCipher:
             purpose=payload["purpose"],
             account_action_token_id=message.account_action_token_id,
             account_deletion_tombstone_id=message.account_deletion_tombstone_id,
+            account_suspension_id=message.account_suspension_id,
+            reply_to=payload.get("reply_to"),
         )
 
 
@@ -118,6 +123,7 @@ class TransactionalOutboxEmailSender:
                 payload_ciphertext=self._cipher.encrypt(message_id, email),
                 account_action_token_id=email.account_action_token_id,
                 account_deletion_tombstone_id=email.account_deletion_tombstone_id,
+                account_suspension_id=email.account_suspension_id,
                 available_at=datetime.now(UTC),
             )
         )
@@ -220,6 +226,15 @@ class EmailOutboxWorker:
 
     @staticmethod
     def _is_still_relevant(session: Session, message: EmailOutboxMessage) -> bool:
+        if message.account_suspension_id:
+            reactivated = message.purpose == "ACCOUNT_REACTIVATION_NOTICE"
+            if not reactivated and message.purpose != "ACCOUNT_SUSPENSION_NOTICE":
+                return False
+            ended = AccountSuspension.reactivated_at.is_not(None) if reactivated else AccountSuspension.reactivated_at.is_(None)
+            return bool(session.scalar(select(User.id).join(
+                AccountSuspension, AccountSuspension.user_id == User.id,
+            ).where(AccountSuspension.id == message.account_suspension_id, ended,
+                    User.state == ("active" if reactivated else "suspended"), User.email_verified_at.is_not(None))))
         if message.account_action_token_id:
             token = session.get(AccountActionToken, message.account_action_token_id)
             return token is not None and token.revoked_at is None and token.consumed_at is None

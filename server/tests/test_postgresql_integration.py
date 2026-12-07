@@ -32,6 +32,7 @@ from bookpile_server.api.routes.admin_account_actions import get_confirmation_se
 from bookpile_server.api.routes.admin_access import ADMIN_CSRF_COOKIE
 from bookpile_server.config import Settings, get_settings
 from bookpile_server.database import get_session
+from bookpile_server.email_outbox import EmailPayloadCipher, TransactionalOutboxEmailSender
 from bookpile_server.general_api_limits import GeneralApiRateLimitMiddleware
 from bookpile_server.main import create_app
 from bookpile_server.models import (
@@ -43,6 +44,7 @@ from bookpile_server.models import (
     Bookcase,
     Container,
     ContributorRole,
+    EmailOutboxMessage,
     Library,
     LibraryAuditEvent,
     LibraryInvitation,
@@ -276,6 +278,7 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
                 app_settings.setenv("BOOKPILE_SERVER_PUBLIC_BASE_URL", ORIGIN)
                 app_settings.setenv("BOOKPILE_SERVER_ADMIN_WEBAUTHN_ENABLED", "true")
                 app_settings.setenv("BOOKPILE_SERVER_ADMIN_OPERATOR_EMAIL", operator_email)
+                app_settings.setenv("BOOKPILE_SERVER_ACCOUNT_REVIEW_EMAIL", "reviews@example.com")
                 get_settings.cache_clear()
                 app = create_app()
                 app.dependency_overrides[get_session] = runtime_session
@@ -307,7 +310,7 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
                     body = detail.json()
                     assert datetime.fromisoformat(body.pop("last_successful_login_at")) == now
                     assert body == {**summary, "storage_used_bytes": 0, "storage_limit_bytes": 100_000_000,
-                                    "state_confirmation_available": True}
+                                    "state_confirmation_available": True, "suspension_review_available": True}
 
                     invitation_path = "/api/v1/admin/account-invitations"
                     create_path = f"{invitation_path}/create"
@@ -498,6 +501,10 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
 
 
 def _exercise_account_actions(app, engine, browser, headers, key, operator_id, operator_sender, caplog):
+    def notification_queue(session: api_dependencies.SessionDependency):
+        return TransactionalOutboxEmailSender(session, get_settings())
+
+    app.dependency_overrides[api_dependencies.get_email_sender] = notification_queue
     password = "synthetic account password for integration"
     with Session(engine) as session, session.begin():
         account = User(username="synthetic_state_target", email="state-target@example.com", state="active",
@@ -543,11 +550,20 @@ def _exercise_account_actions(app, engine, browser, headers, key, operator_id, o
         try:
             assert apply({**suspend, "confirmation": suspend_code}) == 503
             assert ordinary.get("/api/v1/auth/me").status_code == 200
+            with Session(engine) as session:
+                assert session.scalar(select(EmailOutboxMessage)) is None
         finally:
             with engine.begin() as connection:
                 connection.execute(text("ALTER TABLE admin_audit.entries DROP CONSTRAINT test_deny_account_action"))
 
         assert apply({**suspend, "confirmation": suspend_code}) == 204
+        with Session(engine) as session:
+            message = session.scalar(select(EmailOutboxMessage))
+            assert message is not None and message.purpose == "ACCOUNT_SUSPENSION_NOTICE"
+            cipher = EmailPayloadCipher(get_settings().email_outbox_encryption_secret.get_secret_value())
+            notification = cipher.decrypt(message)
+            assert notification.reply_to == "reviews@example.com"
+            assert "Account security" in notification.text
         assert ordinary.get("/api/v1/auth/me").status_code == 401
         assert ordinary.post("/api/v1/auth/login", json=login).status_code == 401
         assert apply({**suspend, "confirmation": suspend_code}) == 403
@@ -556,6 +572,15 @@ def _exercise_account_actions(app, engine, browser, headers, key, operator_id, o
 
         reactivate_code = request_code(reactivate)
         assert apply({**reactivate, "confirmation": reactivate_code}) == 204
+        with Session(engine) as session:
+            applied = session.scalar(select(EmailOutboxMessage).where(
+                EmailOutboxMessage.purpose == "ACCOUNT_REACTIVATION_NOTICE",
+            ))
+            assert applied is not None
+            notification = cipher.decrypt(applied)
+            assert notification.reply_to == "reviews@example.com"
+            assert "Your account is active again" in notification.text
+            assert f"{ORIGIN}/login" in notification.text
         assert ordinary.get("/api/v1/auth/me").status_code == 401
         assert ordinary.post("/api/v1/auth/login", json=login).status_code == 200
 

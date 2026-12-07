@@ -19,7 +19,8 @@ from bookpile_server.email_outbox import (
     EmailPayloadCipher,
     TransactionalOutboxEmailSender,
 )
-from bookpile_server.models import AccountActionToken, EmailOutboxMessage, User
+from bookpile_server.models import AccountActionToken, AccountSuspension, EmailOutboxMessage, User
+from bookpile_server.services.suspension_notices import reactivation_notice, suspension_notice
 
 
 class Delivery:
@@ -101,6 +102,48 @@ def test_worker_retries_transient_delivery_failure(session) -> None:
     assert stored.state == "PENDING"
     assert stored.attempt_count == 1
     assert stored.last_error_code == "DELIVERY_UNAVAILABLE"
+
+
+def test_worker_delivers_current_suspension_notice_and_cancels_stale_notice(session) -> None:
+    user = User(email="suspended@example.com", username="suspended_reader", password_hash="unused",
+                state="suspended", email_verified_at=datetime.now(UTC))
+    session.add(user)
+    session.flush()
+    suspension = AccountSuspension(user_id=user.id, reason="support-request")
+    session.add(suspension)
+    session.flush()
+    sender = TransactionalOutboxEmailSender(session, get_settings())
+    sender.send(suspension_notice(user, suspension, "reviews@example.com"))
+    session.commit()
+    delivery = Delivery()
+    worker = EmailOutboxWorker(sessionmaker(bind=session.get_bind()), delivery, get_settings())
+    assert worker.process_one()
+    assert len(delivery.emails) == 1
+    assert delivery.emails[0].reply_to == "reviews@example.com"
+    sender.send(suspension_notice(user, suspension, "reviews@example.com"))
+    session.commit()
+    user.state = "active"
+    suspension.reactivated_at = datetime.now(UTC)
+    sender.send(reactivation_notice(user, suspension, get_settings()))
+    session.commit()
+    assert worker.process_one()
+    assert len(delivery.emails) == 1
+    assert worker.process_one()
+    assert len(delivery.emails) == 2
+    assert delivery.emails[-1].purpose == "ACCOUNT_REACTIVATION_NOTICE"
+    assert "Your account is active again" in delivery.emails[-1].text
+
+    sender.send(reactivation_notice(user, suspension, get_settings()))
+    session.commit()
+    user.state = "suspended"
+    session.delete(suspension)
+    session.flush()
+    session.add(AccountSuspension(user_id=user.id, reason="account-security"))
+    session.commit()
+    assert worker.process_one()
+    assert len(delivery.emails) == 2
+    session.expire_all()
+    assert {row.state for row in session.query(EmailOutboxMessage)} == {"SENT", "CANCELLED"}
 
 
 def test_worker_cancels_message_whose_action_was_revoked(session) -> None:

@@ -749,6 +749,7 @@ export type AdminAccountDetail = AdminAccountSummary & {
   storage_used_bytes: number | null;
   storage_limit_bytes: number | null;
   state_confirmation_available: boolean;
+  suspension_review_available: boolean;
 };
 
 export type AdminAccountAction = "suspend" | "reactivate" | "revoke_sessions";

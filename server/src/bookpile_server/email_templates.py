@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from html import escape
 from typing import Literal
+from urllib.parse import quote
 
 
 EmailLocale = Literal["en", "gl", "es", "pt", "ca", "it", "fr", "eu", "oc", "zh"]
@@ -427,3 +428,132 @@ def password_reset_email(action_url: str, locale: EmailLocale = "en") -> Rendere
 
 def account_recovery_email(action_url: str, locale: EmailLocale = "en") -> RenderedEmail:
     return _account_email("account_recovery", action_url, locale)
+
+
+@dataclass(frozen=True)
+class SuspensionCopy:
+    subject: str
+    heading: str
+    explanation: str
+    review: str
+    reply: str
+    reason: str
+    reasons: tuple[str, str, str, str, str]
+
+
+_SUSPENSION_COPY: dict[EmailLocale, SuspensionCopy] = {
+    "en": SuspensionCopy(
+        "BOOKPILE: Account notice", "Your account is suspended",
+        "A password change cannot restore access while your BOOKPILE account is suspended.",
+        "Request a review", "You can also reply to this email to request a review.", "Reason",
+        ("Account security", "A breach of the service rules", "A support request", "Account review", "Contact us for details"),
+    ),
+    "es": SuspensionCopy(
+        "BOOKPILE: Aviso sobre tu cuenta", "Tu cuenta está suspendida",
+        "Cambiar la contraseña no restablece el acceso mientras tu cuenta de BOOKPILE esté suspendida.",
+        "Pedir revisión", "También puedes responder a este correo para solicitar una revisión.", "Motivo",
+        ("Seguridad de la cuenta", "Incumplimiento de las normas del servicio", "Solicitud de soporte",
+         "Revisión de la cuenta", "Escríbenos para conocer los detalles"),
+    ),
+    "gl": SuspensionCopy(
+        "BOOKPILE: Aviso sobre a túa conta", "A túa conta está suspendida",
+        "Cambiar o contrasinal non restaura o acceso mentres a túa conta de BOOKPILE estea suspendida.",
+        "Pedir unha revisión", "Tamén podes responder a esta mensaxe para pedir unha revisión.", "Motivo",
+        ("Seguridade da conta", "Incumprimento das normas do servizo", "Solicitude de asistencia",
+         "Revisión da conta", "Escríbenos para coñecer os detalles"),
+    ),
+    "pt": SuspensionCopy(
+        "BOOKPILE: Aviso sobre a sua conta", "A sua conta está suspensa",
+        "Alterar a palavra-passe não repõe o acesso enquanto a sua conta BOOKPILE estiver suspensa.",
+        "Pedir uma revisão", "Também pode responder a este e-mail para pedir uma revisão.", "Motivo",
+        ("Segurança da conta", "Incumprimento das regras do serviço", "Pedido de apoio",
+         "Revisão da conta", "Contacte-nos para saber mais"),
+    ),
+    "ca": SuspensionCopy(
+        "BOOKPILE: Avís sobre el teu compte", "El teu compte està suspès",
+        "Canviar la contrasenya no restaura l'accés mentre el teu compte de BOOKPILE estigui suspès.",
+        "Demana una revisió", "També pots respondre a aquest correu per demanar una revisió.", "Motiu",
+        ("Seguretat del compte", "Incompliment de les normes del servei", "Sol·licitud de suport",
+         "Revisió del compte", "Escriu-nos per saber-ne els detalls"),
+    ),
+    "it": SuspensionCopy(
+        "BOOKPILE: Avviso relativo all’account", "Il tuo account è sospeso",
+        "Cambiare la password non ripristina l’accesso finché il tuo account BOOKPILE è sospeso.",
+        "Richiedi una revisione", "Puoi anche rispondere a questa e-mail per richiedere una revisione.", "Motivo",
+        ("Sicurezza dell’account", "Violazione delle regole del servizio", "Richiesta di assistenza",
+         "Revisione dell’account", "Contattaci per maggiori dettagli"),
+    ),
+    "fr": SuspensionCopy(
+        "BOOKPILE : Avis concernant votre compte", "Votre compte est suspendu",
+        "Changer le mot de passe ne rétablit pas l’accès tant que votre compte BOOKPILE est suspendu.",
+        "Demander un réexamen", "Vous pouvez aussi répondre à ce courriel pour demander un réexamen.", "Motif",
+        ("Sécurité du compte", "Non-respect des règles du service", "Demande d’assistance",
+         "Examen du compte", "Contactez-nous pour en savoir plus"),
+    ),
+    "eu": SuspensionCopy(
+        "BOOKPILE: Zure kontuari buruzko oharra", "Zure kontua etenda dago",
+        "Pasahitza aldatzeak ez dizu sarbidea itzuliko BOOKPILEko kontua etenda dagoen bitartean.",
+        "Eskatu berrikuspena", "Mezu honi erantzun diezaiokezu berrikuspena eskatzeko.", "Arrazoia",
+        ("Kontuaren segurtasuna", "Zerbitzuaren arauak urratzea", "Laguntza-eskaera",
+         "Kontuaren berrikuspena", "Jarri gurekin harremanetan xehetasunak jakiteko"),
+    ),
+    "oc": SuspensionCopy(
+        "BOOKPILE: Avís sus eth tòn compde", "Eth tòn compde ei suspenut",
+        "Cambiar eth senhal non restablís er accès mentre eth tòn compde BOOKPILE sigue suspenut.",
+        "Demana ua revision", "Tanben pòdes respóner ad aguest corrèu entà demanar ua revision.", "Motiu",
+        ("Seguretat deth compde", "Incompliment des normes deth servici", "Sollicitud de supòrt",
+         "Revision deth compde", "Escriu-mos entà conéisher es detalhs"),
+    ),
+    "zh": SuspensionCopy(
+        "BOOKPILE：账户通知", "您的账户已暂停",
+        "BOOKPILE 账户暂停期间，更改密码无法恢复访问。",
+        "申请复核", "您也可以直接回复此邮件申请复核。", "原因",
+        ("账户安全", "违反服务规则", "支持请求", "账户审核", "联系我们了解详情"),
+    ),
+}
+
+_SUSPENSION_REASON_INDEX = {"account-security": 0, "policy-violation": 1, "support-request": 2, "review-complete": 3}
+
+
+def account_suspension_email(reason: str | None, review_email: str, locale: EmailLocale) -> RenderedEmail:
+    copy = _SUSPENSION_COPY[locale]
+    reason_text = copy.reasons[_SUSPENSION_REASON_INDEX.get(reason or "", 4)]
+    return _render(
+        locale=locale, subject=copy.subject, eyebrow="BOOKPILE", heading=copy.heading,
+        introduction=f"{copy.reason}: {reason_text}.", action_label=copy.review,
+        action_url=f"mailto:{quote(review_email, safe='@')}", expiry=copy.explanation,
+        fallback=copy.reply, closing=review_email,
+    )
+
+
+_REACTIVATION_COPY: dict[EmailLocale, tuple[str, str, str, str]] = {
+    "en": ("Your account is active again", "Your BOOKPILE account has been reactivated.", "Sign in",
+           "Your previous sessions stay signed out. Sign in again with your usual credentials."),
+    "es": ("Tu cuenta vuelve a estar activa", "Hemos reactivado tu cuenta de BOOKPILE.", "Iniciar sesión",
+           "Las sesiones anteriores siguen cerradas. Vuelve a entrar con tus datos habituales."),
+    "gl": ("A túa conta volve estar activa", "Reactivamos a túa conta de BOOKPILE.", "Iniciar sesión",
+           "As sesións anteriores seguen pechadas. Volve entrar cos teus datos habituais."),
+    "pt": ("A sua conta está novamente ativa", "A sua conta BOOKPILE foi reativada.", "Iniciar sessão",
+           "As sessões anteriores continuam terminadas. Entre com os seus dados habituais."),
+    "ca": ("El teu compte torna a estar actiu", "Hem reactivat el teu compte de BOOKPILE.", "Inicia la sessió",
+           "Les sessions anteriors continuen tancades. Torna a entrar amb les teves dades habituals."),
+    "it": ("Il tuo account è di nuovo attivo", "Abbiamo riattivato il tuo account BOOKPILE.", "Accedi",
+           "Le sessioni precedenti restano chiuse. Accedi con le tue credenziali abituali."),
+    "fr": ("Votre compte est de nouveau actif", "Votre compte BOOKPILE a été réactivé.", "Se connecter",
+           "Vos anciennes sessions restent fermées. Reconnectez-vous avec vos identifiants habituels."),
+    "eu": ("Zure kontua berriro aktibo dago", "Zure BOOKPILEko kontua berraktibatu dugu.", "Hasi saioa",
+           "Aurreko saioek itxita jarraitzen dute. Hasi saioa ohiko kredentzialekin."),
+    "oc": ("Eth tòn compde torne a èster actiu", "Auem reactivat eth tòn compde BOOKPILE.", "Inícia session",
+           "Es sessions anteriores contunhen barrades. Torna a entrar damb es tues donades abituaus."),
+    "zh": ("您的账户已恢复使用", "您的 BOOKPILE 账户已重新启用。", "登录",
+           "之前的会话仍处于退出状态。请使用平时的凭据重新登录。"),
+}
+
+
+def account_reactivation_email(sign_in_url: str, locale: EmailLocale) -> RenderedEmail:
+    heading, introduction, action, instructions = _REACTIVATION_COPY[locale]
+    return _render(
+        locale=locale, subject=_SUSPENSION_COPY[locale].subject, eyebrow="BOOKPILE", heading=heading,
+        introduction=introduction, action_label=action, action_url=sign_in_url, expiry=instructions,
+        fallback=_SHARED_COPY[locale]["fallback"], closing="BOOKPILE",
+    )

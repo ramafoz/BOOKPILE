@@ -1430,6 +1430,10 @@ This section is a **production blocker**.
 
 - [ ] Run invitation, registration, verification, login/logout, password reset,
   deletion recovery and session-revocation journeys.
+  Include the private suspension and reactivation notices and the review reply address. The
+  password-reset page gives its usual generic response. A suspended account
+  receives the notice again with a per-account resend cooldown. Verify actual
+  delivery and reply in staging before accepting this journey.
 - [ ] Record and verify the effective invitation, verification, password-reset,
   normal-session, remembered-session, deletion-recovery and admin-confirmation
   expiry periods against configuration, UI/email copy and boundary-time tests.
