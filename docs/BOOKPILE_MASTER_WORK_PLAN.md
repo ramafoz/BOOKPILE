@@ -1211,6 +1211,21 @@ administrator assignment were retained for the ongoing rehearsal batch, which
 still needs its operational closeout. This covers the A4 functional rehearsal
 and leaves the broader A5 acceptance open.
 
+On 2026-12-07, the operator reported a successful guarded deployment of
+`ff113d227fec4ad19d8bc74dee35136451b9544f`. External HTTPS readiness confirmed
+that revision. In the browser, suspension succeeded on the second attempt.
+The operator reported that the code taken from screenshot text recognition
+failed, and that copying the code directly from the same message in Mail's
+reply view worked. This points to a transcription issue in this rehearsal.
+The causes of the earlier `409` responses were not established.
+
+For reactivation, the operator confirmed that the console and email references
+matched, that directly copying the new code and confirming with Face ID
+succeeded on the first attempt, and that the private reactivation notice
+arrived. The operator confirmed that the staging audit verifier returned
+`Result=success` and `ExecMainStatus=0`. This rehearsal leaves the operational
+closeout and broader A5 acceptance open.
+
 ### A5 — Console acceptance
 
 - [ ] Test every route with ordinary user, Owner, Viewer, expired admin session,
