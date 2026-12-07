@@ -324,13 +324,19 @@ accepted and active in staging.
   `readiness_legacy_unknown`. Never retain exception text, endpoint or
   credentials. Deploy and prove each synthetic failure independently before
   acceptance.
-- [ ] Expose the same sanitized aggregates in the `SYSTEM_ADMIN` console.
+- [x] Expose the same sanitized aggregates in the `SYSTEM_ADMIN` console.
   The Server operational-health view reads the existing collector's seven
   15-minute totals and the fixed readiness `503` breakdown. Automated
   [report tests](../server/tests/test_console_health.py) verify that fields
   outside the console contract are dropped and expired totals are withheld.
-  Compare the published totals with the installed collector and verify warning,
-  critical and recovery signals during staging acceptance.
+  The [staging operational-health rehearsal](#staging-operational-health-rehearsal)
+  confirmed publication by the scheduled collector and display of all seven
+  totals and the fixed readiness breakdown. The latest published report
+  matched all seven totals for the same window in the installed collector's
+  output. A retained window with one scanner probe also matched all seven
+  totals when projected by the installed publisher into a temporary report.
+  After installing the wrapper, a disposable fixture confirmed delivery,
+  deduplication and recovery on both staging alert channels.
 
 Evidence: metric catalogue, alert configuration and alert/recovery receipts.
 
@@ -1107,7 +1113,7 @@ rollback restores the forward configuration.
   Usage combines account data with the existing allocated shares of active
   libraries. Viewers receive no library storage charge. Service-wide capacity
   remains open.
-- [ ] Display service/backup/email/deep-check health and D5 aggregates.
+- [x] Display service/backup/email/deep-check health and D5 aggregates.
   The Server console adds a read-only operational-health view after passkey
   sign-in. It reuses readiness and reads bounded reports from the existing
   backup-freshness, email-queue, private-object reconciliation and D5 checks.
@@ -1119,8 +1125,9 @@ rollback restores the forward configuration.
   and frontend suites, lint, both frontend builds, PostgreSQL rehearsal,
   staging deployment-script checks, D7 and production image builds. A
   separate local PostgreSQL test used a disposable `_test` database and
-  confirmed the query works under `bookpile_runtime`. The host publication
-  and actual check readings still need a staging rehearsal.
+  confirmed the query works under `bookpile_runtime`. The
+  [staging operational-health rehearsal](#staging-operational-health-rehearsal)
+  confirmed host publication and display of all five sections.
 - [ ] Display filtered security cases and normalized events with time, event
   class, outcome, pseudonymous client correlation and deployment revision.
 - [ ] Permit audited reveal of one retained client-IP field from one normalized
@@ -1245,6 +1252,32 @@ arrived. The operator confirmed that the staging audit verifier returned
 `Result=success` and `ExecMainStatus=0`. This rehearsal leaves the operational
 closeout and broader A5 acceptance open.
 
+#### Staging operational-health rehearsal
+
+On 2026-12-07, public readiness reported revision
+`af043a8ba9716a0cc17bc61ea2096604d93f397f` with both dependencies ready after
+the guarded staging deployment. The operator enabled report publication on the
+existing checks. Backup freshness, lightweight operations, deep reconciliation
+and the A3 verifier all reported `Result=success` and `ExecMainStatus=0`.
+The scheduled D5 run at 14:49 UTC published the first D5 report after the
+publication configuration was installed.
+
+The operator opened the read-only console in a mobile browser in Galician.
+The screenshots show all five sections, a current backup, zero failed or
+overdue emails and 433 expected and stored private objects, with zero missing,
+orphaned or mismatched objects. All seven D5 totals and the four readiness
+`503` counts were zero for that 15-minute window. A separate read-only
+comparison matched the published totals against the collector output for the
+same window. Replaying a retained aggregate from 2026-12-06 at 20:19 UTC
+through the installed publisher into a temporary directory preserved the one
+scanner probe and matched all seven totals. The replay left the live report
+and external monitoring intact. A separate disposable aggregate fixture
+sent repeated warning and critical signals and explicit recovery signals.
+The operator confirmed one notification and one recovery for each channel,
+no duplicate notifications, and both staging monitors back to green. The
+wider A5 acceptance and staging batch closeout remain open. The temporary
+assignment stays in place for the remaining console rehearsals.
+
 ### A5 — Console acceptance
 
 - [ ] Test every route with ordinary user, Owner, Viewer, expired admin session,
@@ -1298,8 +1331,10 @@ closeout and broader A5 acceptance open.
   ordinary session. After passkey sign-in, the Spanish console displayed the
   attention and stale states in a 390-pixel viewport, refreshed the reports,
   moved focus into the view and restored it on close. Ending the admin session
-  hid the control. Physical-device, screen-reader and staging acceptance
-  remain open.
+  hid the control. The later
+  [staging operational-health rehearsal](#staging-operational-health-rehearsal)
+  covered the mobile view with live reports. Screen-reader and wider keyboard
+  and device coverage remain open.
 - [ ] Rehearse enrolment, normal use, emergency revocation and audit verification
   in staging.
 
