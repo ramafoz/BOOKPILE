@@ -1,0 +1,15 @@
+[Unit]
+Description=BOOKPILE bounded console evidence request
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/bookpile/bookpile-console-evidence.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+RuntimeMaxSec=20
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX

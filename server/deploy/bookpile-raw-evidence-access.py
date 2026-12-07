@@ -7,6 +7,7 @@ import argparse
 import gzip
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -29,6 +30,7 @@ MAX_WINDOW = timedelta(minutes=15)
 MAX_EVENTS = 20
 INCIDENT = re.compile(r"INC-[A-Z0-9][A-Z0-9-]{2,63}")
 OPERATOR = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
+CONSOLE_OPERATOR = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 EVENT_ID = re.compile(r"[0-9a-f]{64}")
 
 
@@ -74,8 +76,9 @@ def validate_context(
     reason: str,
     start: datetime,
     end: datetime,
+    console: bool = False,
 ) -> None:
-    if OPERATOR.fullmatch(operator) is None:
+    if (CONSOLE_OPERATOR if console else OPERATOR).fullmatch(operator) is None:
         raise EvidenceAccessError("operator is invalid")
     if INCIDENT.fullmatch(incident) is None:
         raise EvidenceAccessError("incident identifier is invalid")
@@ -158,7 +161,11 @@ def event_id(event: dict[str, object], key: bytes) -> str:
 
 def _normalized(event: dict[str, object], key: bytes) -> dict[str, object]:
     occurred_at = datetime.fromtimestamp(float(event["ts"]), UTC).isoformat()
+    address = ipaddress.ip_address(event["client_ip"])
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
     return {
+        "client_correlation": hmac.new(key, b"d6-client\0" + address.packed, hashlib.sha256).hexdigest(),
         "deployment_revision": event["deployment_revision"],
         "event_class": event.get("event_class", "health_request"),
         "event_id": event_id(event, key),
@@ -292,6 +299,7 @@ def execute(
     load_events: Callable[[], Iterable[dict[str, object]]],
     requested_event_id: str | None,
     write_audit: Callable[[dict[str, object]], None],
+    console: bool = False,
 ) -> dict[str, object]:
     validate_context(
         operator=operator,
@@ -299,6 +307,7 @@ def execute(
         reason=reason,
         start=start,
         end=end,
+        console=console,
     )
     if len(key) < 32:
         raise EvidenceAccessError("event identifier key is too short")
@@ -309,9 +318,10 @@ def execute(
     if mode == "reveal" and requested_event_id is None:
         raise EvidenceAccessError("reveal requires one event identifier")
     target = requested_event_id or "bounded_normalized_list"
+    audit_action = f"{'console' if console else 'raw'}_evidence_{mode}"
     write_audit(
         _audit_payload(
-            action=f"raw_evidence_{mode}",
+            action=audit_action,
             operator=operator,
             incident=incident,
             reason=reason,
@@ -335,7 +345,7 @@ def execute(
     except Exception:
         write_audit(
             _audit_payload(
-                action=f"raw_evidence_{mode}",
+                action=audit_action,
                 operator=operator,
                 incident=incident,
                 reason=reason,
@@ -348,7 +358,7 @@ def execute(
         raise
     write_audit(
         _audit_payload(
-            action=f"raw_evidence_{mode}",
+            action=audit_action,
             operator=operator,
             incident=incident,
             reason=reason,

@@ -30,6 +30,24 @@ class Base(DeclarativeBase):
     pass
 
 
+class AdminSecurityCase(Base):
+    __tablename__ = "admin_security_cases"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class AdminSecurityCaseEvent(Base):
+    __tablename__ = "admin_security_case_events"
+
+    case_id: Mapped[UUID] = mapped_column(ForeignKey("admin_security_cases.id", ondelete="CASCADE"),
+                                         primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (

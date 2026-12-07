@@ -360,7 +360,10 @@ def admin_session(access: AdminSession, session: SessionDependency) -> dict:
     access.last_active_at = datetime.now(UTC)
     expires_at = min(access.last_active_at + IDLE, utc_value(access.absolute_expires_at))
     session.commit()
-    return {"expires_at": expires_at, "absolute_expires_at": utc_value(access.absolute_expires_at)}
+    return {
+        "expires_at": expires_at, "absolute_expires_at": utc_value(access.absolute_expires_at),
+        "security_cases_enabled": get_settings().admin_security_cases_enabled,
+    }
 
 
 @router.post("/health")

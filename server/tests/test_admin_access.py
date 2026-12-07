@@ -15,12 +15,13 @@ from sqlalchemy import delete, select
 from bookpile_server.api.admin_page import PAGE_COOKIE
 from bookpile_server.api.dependencies import get_private_object_storage
 from bookpile_server.api.routes import admin_access
+from bookpile_server import console_evidence
 from bookpile_server.api.routes.admin_account_actions import get_confirmation_sender
 from bookpile_server.config import get_settings
 from bookpile_server.database import get_session
 from bookpile_server.main import create_app
 from bookpile_server.models import (
-    AccountStorageEntitlement, Library, LibraryMembership, LibraryStorageAllocation,
+    AccountStorageEntitlement, AdminSecurityCase, AdminSecurityCaseEvent, Library, LibraryMembership, LibraryStorageAllocation,
     PlatformAdminAccess, PlatformRole, SecurityEvent, User, UserProfile, UserProfileImage, UserSession,
 )
 from bookpile_server.services.auth import hash_session_secret
@@ -140,6 +141,81 @@ def open_session(browser, key=None):
     assert {"HttpOnly", "Secure", "SameSite=strict", "Path=/", "Max-Age=1800"} <= set(cookie.split("; ")[1:])
     assert browser.post(f"{PREFIX}/verify", json=assertion).status_code == 403
     return {"X-Admin-CSRF-Token": browser.cookies[admin_access.ADMIN_CSRF_COOKIE]}
+
+
+CASES = "/api/v1/admin/security-cases"
+
+
+def synthetic_case(session, *, closed=False):
+    now = datetime.now(UTC)
+    case = AdminSecurityCase(
+        id=uuid4(), opened_at=now, closed_at=now if closed else None,
+        window_start=now - timedelta(minutes=5), window_end=now - timedelta(minutes=1),
+    )
+    session.add(case)
+    session.commit()
+    return case
+
+
+def test_security_case_review_is_session_bound_and_links_only_normalized_events(operator, session, monkeypatch):
+    browser, user_id, _, _ = operator
+    case = synthetic_case(session)
+    closed = synthetic_case(session, closed=True)
+    assert browser.post(f"{CASES}/query", json={"status": "open"}).status_code == 404
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_SECURITY_CASES_ENABLED", "true")
+    get_settings.cache_clear()
+    assert browser.post(f"{CASES}/query", json={"status": "open"}).status_code == 403
+    prepare(session, user_id)
+    assert browser.post(f"{CASES}/query", json={"status": "open"}).status_code == 401
+    headers = open_session(browser)
+    assert browser.post(f"{CASES}/query", json={"status": "open"}).status_code == 403
+    response = browser.post(f"{CASES}/query", headers=headers, json={"status": "closed"})
+    assert [item["id"] for item in response.json()["cases"]] == [str(closed.id)]
+    response = browser.post(f"{CASES}/query", headers=headers, json={"status": "open"})
+    assert [item["id"] for item in response.json()["cases"]] == [str(case.id)]
+    event = console_evidence.NormalizedEvent(
+        client_correlation="a" * 64, deployment_revision="b" * 40, event_class="health_request",
+        event_id="c" * 64, health_class="live", occurred_at=case.window_start, outcome="observed",
+    )
+    calls = []
+
+    def evidence(context):
+        calls.append(context)
+        return [event]
+
+    monkeypatch.setattr(console_evidence, "list_events", evidence)
+    for rejected_case in (closed.id, uuid4()):
+        assert browser.post(f"{CASES}/events", headers=headers, json={
+            "case_id": str(rejected_case),
+        }).status_code == 409
+    assert not calls
+    for _ in range(2):
+        response = browser.post(f"{CASES}/events", headers=headers, json={"case_id": str(case.id)})
+        assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+        assert response.json() == {"events": [event.model_dump(mode="json")]}
+    assert calls[0]["operator"] == str(user_id)
+    assert calls[0]["incident"] == f"INC-{str(case.id).upper()}"
+    assert session.get(AdminSecurityCaseEvent, (case.id, event.event_id)) is not None
+    assert browser.post(f"{CASES}/events", headers=headers, json={
+        "case_id": str(case.id), "search": "unsupported",
+    }).status_code == 400
+
+
+def test_console_evidence_projection_rejects_an_extra_sensitive_field(monkeypatch):
+    def exchange(_):
+        return json.dumps({
+            "privacy": "normalized_without_client_ip", "result_count": 1,
+            "events": [{
+                "event_id": "c" * 64, "occurred_at": datetime.now(UTC).isoformat(),
+                "client_correlation": "a" * 64, "deployment_revision": "b" * 40,
+                "event_class": "health_request", "health_class": "live", "outcome": "observed",
+                "client_ip": "192.0.2.1",
+            }],
+        }).encode()
+
+    monkeypatch.setattr(console_evidence, "exchange", exchange)
+    with pytest.raises(console_evidence.EvidenceUnavailable):
+        console_evidence.list_events({})
 
 
 def test_explicit_role_and_webauthn_preserve_library_permissions(operator, session):

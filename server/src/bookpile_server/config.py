@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
     public_base_url: str = "http://127.0.0.1:5174"
     admin_webauthn_enabled: bool = False
+    admin_security_cases_enabled: bool = False
     admin_operator_email: SecretStr | None = None
     account_review_email: SecretStr | None = None
     smtp_host: str = "127.0.0.1"
