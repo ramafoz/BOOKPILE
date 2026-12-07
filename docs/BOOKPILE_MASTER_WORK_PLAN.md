@@ -1080,7 +1080,7 @@ rollback restores the forward configuration.
   [staging creation rehearsal](#staging-invitation-creation-rehearsal)
   covered creation, copying, registration and rejection on reuse. See the
   [operator instructions](server/SERVER_OPERATIONS_AND_SECURITY.md#create-an-account-invitation-from-the-console).
-- [ ] List the minimum account identity and state required for administration;
+- [x] List the minimum account identity and state required for administration;
   suspend/reactivate an account and revoke its sessions with reason and step-up.
   The Server directory in `/admin-access` lists usernames, account states and
   explicit platform administrator assignments. The read-only detail adds the
@@ -1093,8 +1093,8 @@ rollback restores the forward configuration.
   sessions for eligible ordinary accounts. The operations require a reason and
   a current passkey reverification. Suspension and reactivation additionally
   require a ten-minute, one-use code sent to the configured, separate operator
-  mailbox. Each successful action commits with its immutable audit row. Keep
-  this item open for the staging rehearsal of the account actions and controls.
+  mailbox. Each successful action commits with its immutable audit row. See
+  the [staging account actions rehearsal](#staging-account-actions-rehearsal).
 - [ ] Display storage entitlements, usage and aggregate capacity without
   exposing library names, book metadata or object keys.
   The account detail reports only the logical storage total and quota.
@@ -1176,6 +1176,40 @@ restored the control. The disposable administrator's assignment and the console
 remained enabled for the same rehearsal batch. Closing the batch still requires
 withdrawing the assignment, checking denial with the feature enabled, disabling
 the console and verifying audit integrity and readiness again.
+
+#### Staging account actions rehearsal
+
+On 2026-12-07, the guarded deployment completed on revision
+`4a1fd15530051e8d0c14ebea0a9d9fa4e2a8e273` after verifying the pre-deployment
+backup. The deep check reported healthy, with all 433 expected private objects
+present and zero missing, mismatched or orphaned objects. The operator reused
+the existing staging administrator and iPhone passkey and configured the
+separate operator mailbox for the new account actions.
+
+In the browser, the operator closed all sessions for a separate, verified
+disposable account and confirmed that the old session stopped working and a
+fresh sign-in worked. The operator then suspended the same account using the
+email code and Face ID. The directory showed the suspended state, the old
+session stopped working and a sign-in was denied with the generic invalid
+credentials message. The operator noted that the message could prompt an
+unnecessary reset attempt. The password-reset service only issues a token for
+an active account. Private communication of account state remains a product
+decision.
+
+Initial reactivation attempts returned HTTP `409` after successful passkey
+reverification. A bounded database read showed a pending reactivation code for
+the current admin session and an eligible target. The precise rejection cause
+was not established. After requesting a fresh code, the operator confirmed
+that the account returned to active and could sign in again. Automatic
+PostgreSQL coverage also confirms that reactivation does not revive revoked
+sessions.
+
+The operator confirmed the audit integrity verifier returned `Result=success`
+and `ExecMainStatus=0`. An external HTTPS check confirmed readiness on the
+deployed revision after the rehearsal. The staging console and temporary
+administrator assignment were retained for the ongoing rehearsal batch, which
+still needs its operational closeout. This covers the A4 functional rehearsal
+and leaves the broader A5 acceptance open.
 
 ### A5 — Console acceptance
 
