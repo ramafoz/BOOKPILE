@@ -324,7 +324,7 @@ accepted and active in staging.
   `readiness_legacy_unknown`. Never retain exception text, endpoint or
   credentials. Deploy and prove each synthetic failure independently before
   acceptance.
-- [ ] Expose the same sanitized aggregates in the `SYSTEM_ADMIN` console.
+- [x] Expose the same sanitized aggregates in the `SYSTEM_ADMIN` console.
   The Server operational-health view reads the existing collector's seven
   15-minute totals and the fixed readiness `503` breakdown. Automated
   [report tests](../server/tests/test_console_health.py) verify that fields
@@ -335,7 +335,8 @@ accepted and active in staging.
   matched all seven totals for the same window in the installed collector's
   output. A retained window with one scanner probe also matched all seven
   totals when projected by the installed publisher into a temporary report.
-  Verify warning, critical and recovery signals after installing the wrapper.
+  After installing the wrapper, a disposable fixture confirmed delivery,
+  deduplication and recovery on both staging alert channels.
 
 Evidence: metric catalogue, alert configuration and alert/recovery receipts.
 
@@ -1270,9 +1271,12 @@ comparison matched the published totals against the collector output for the
 same window. Replaying a retained aggregate from 2026-12-06 at 20:19 UTC
 through the installed publisher into a temporary directory preserved the one
 scanner probe and matched all seven totals. The replay left the live report
-and external monitoring intact. The warning, critical and recovery checks
-remain open under D5, together with the wider A5 acceptance and staging batch
-closeout.
+and external monitoring intact. A separate disposable aggregate fixture
+sent repeated warning and critical signals and explicit recovery signals.
+The operator confirmed one notification and one recovery for each channel,
+no duplicate notifications, and both staging monitors back to green. The
+wider A5 acceptance and staging batch closeout remain open. The temporary
+assignment stays in place for the remaining console rehearsals.
 
 ### A5 — Console acceptance
 
