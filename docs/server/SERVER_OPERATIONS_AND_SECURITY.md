@@ -1817,7 +1817,9 @@ old sessions closed. **Sign out on all devices** closes existing sessions
 while leaving the account active.
 
 For suspension or reactivation, send the confirmation code and enter it from
-the operator mailbox within ten minutes. It is bound to the current admin
+the operator mailbox within ten minutes. Match the reference in the console
+with the reference in the subject and body of the message. Requesting a new
+code replaces the previous one. The code is bound to the current admin
 session, target account, action and reason. A successful action consumes it.
 All three actions prompt for the registered passkey before submitting the
 change. A successful action consumes that reverification. Closing sessions
