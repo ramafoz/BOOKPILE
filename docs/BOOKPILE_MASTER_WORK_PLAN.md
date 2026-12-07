@@ -1432,8 +1432,20 @@ This section is a **production blocker**.
   deletion recovery and session-revocation journeys.
   Include the private suspension and reactivation notices and the review reply address. The
   password-reset page gives its usual generic response. A suspended account
-  receives the notice again with a per-account resend cooldown. Verify actual
-  delivery and reply in staging before accepting this journey.
+  receives the notice again with a per-account resend cooldown.
+  On 2026-12-07, staging completed the guarded deployment of
+  `f0d92ad7265ad4fd418e492c4101f9f1964a3660` after a fresh backup passed
+  verification on retry. External readiness confirmed that revision.
+  The operator received the suspension notice with the correct reason, replied
+  to the configured review address and confirmed receipt through forwarding.
+  The password-reset page displayed its generic response and sent another
+  suspension notice. The operator then confirmed reactivation and receipt of the
+  separate notice. The initial two reactivation attempts returned HTTP `409`
+  after successful passkey verification and separate code requests. The third
+  attempt succeeded. The specific cause of the conflicts remains unresolved.
+  The resend cooldown and sign-in link target were checked automatically.
+  The operator confirmed that the staging audit verifier completed with
+  `Result=success` and `ExecMainStatus=0` after the rehearsal.
 - [ ] Record and verify the effective invitation, verification, password-reset,
   normal-session, remembered-session, deletion-recovery and admin-confirmation
   expiry periods against configuration, UI/email copy and boundary-time tests.
