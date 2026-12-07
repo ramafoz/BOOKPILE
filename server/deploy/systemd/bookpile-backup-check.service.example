@@ -6,5 +6,5 @@ After=docker.service network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/bookpile
-ExecStart=/usr/bin/docker compose --env-file server/.env.production -f server/compose.production.yaml --profile operations run --rm backup status
+ExecStart=/usr/bin/python3 /usr/local/libexec/bookpile-console-health.py backup /usr/bin/docker compose --env-file server/.env.production -f server/compose.production.yaml --profile operations run --rm backup status
 TimeoutStartSec=15m

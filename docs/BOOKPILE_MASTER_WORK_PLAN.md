@@ -325,6 +325,12 @@ accepted and active in staging.
   credentials. Deploy and prove each synthetic failure independently before
   acceptance.
 - [ ] Expose the same sanitized aggregates in the `SYSTEM_ADMIN` console.
+  The Server operational-health view reads the existing collector's seven
+  15-minute totals and the fixed readiness `503` breakdown. Automated
+  [report tests](../server/tests/test_console_health.py) verify that fields
+  outside the console contract are dropped and expired totals are withheld.
+  Compare the published totals with the installed collector and verify warning,
+  critical and recovery signals during staging acceptance.
 
 Evidence: metric catalogue, alert configuration and alert/recovery receipts.
 
@@ -1102,6 +1108,19 @@ rollback restores the forward configuration.
   libraries. Viewers receive no library storage charge. Service-wide capacity
   remains open.
 - [ ] Display service/backup/email/deep-check health and D5 aggregates.
+  The Server console adds a read-only operational-health view after passkey
+  sign-in. It reuses readiness and reads bounded reports from the existing
+  backup-freshness, email-queue, private-object reconciliation and D5 checks.
+  The [operator instructions](server/SERVER_OPERATIONS_AND_SECURITY.md#view-operational-health-in-the-server-console)
+  describe the report lifetime and host installation. Local automated checks
+  on 2026-12-07 at implementation revision `302c22d` covered projection and
+  expiry, backup age, failure summaries, the eight D7 scenarios and the
+  API-only read-only mount. GitHub Actions run `47834888757` passed the Python
+  and frontend suites, lint, both frontend builds, PostgreSQL rehearsal,
+  staging deployment-script checks, D7 and production image builds. A
+  separate local PostgreSQL test used a disposable `_test` database and
+  confirmed the query works under `bookpile_runtime`. The host publication
+  and actual check readings still need a staging rehearsal.
 - [ ] Display filtered security cases and normalized events with time, event
   class, outcome, pseudonymous client correlation and deployment revision.
 - [ ] Permit audited reveal of one retained client-IP field from one normalized
@@ -1244,6 +1263,13 @@ closeout and broader A5 acceptance open.
   both expiry boundaries, origin, both CSRF tokens and ordinary-session binding.
   The PostgreSQL regression verifies successful creation under the restricted
   runtime role with synthetic accounts on a disposable `_test` database.
+  On 2026-12-07, the same
+  [route test suite](../server/tests/test_admin_access.py) covered the health
+  query for signed-out, ordinary, Owner, Viewer and valid administrator
+  sessions, a revoked assignment, idle and absolute expiry, session binding,
+  origin and both CSRF checks. It verified that the query does not renew
+  the administrative session and reports unavailable dependencies without
+  exception details.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.
@@ -1266,6 +1292,14 @@ closeout and broader A5 acceptance open.
   account directory, account detail and invitation controls were usable in
   portrait orientation. Wider keyboard, screen-reader and device coverage
   remains open.
+  On 2026-12-07 an automated local Chrome browser rehearsal used a disposable
+  account, a virtual passkey and synthetic health reports. Anonymous access
+  returned HTTP `404` and the health query returned `401` with only the
+  ordinary session. After passkey sign-in, the Spanish console displayed the
+  attention and stale states in a 390-pixel viewport, refreshed the reports,
+  moved focus into the view and restored it on close. Ending the admin session
+  hid the control. Physical-device, screen-reader and staging acceptance
+  remain open.
 - [ ] Rehearse enrolment, normal use, emergency revocation and audit verification
   in staging.
 

@@ -25,7 +25,9 @@ from webauthn.helpers.structs import (
 )
 
 from ...config import get_settings
+from ...console_health import REPORT_DIRECTORY, REPORT_LIFETIMES, read_report
 from ...models import PlatformAdminAccess
+from ...operations import readiness_checks
 from ...repositories.auth import AuthRepository
 from ...services.auth import hash_session_secret, utc_value
 from ...services.rate_limits import (
@@ -36,6 +38,7 @@ from ...services.rate_limits import (
 from ..dependencies import (
     CsrfDependency,
     CurrentAuthDependency,
+    PrivateObjectStorageDependency,
     RateLimiterDependency,
     SessionDependency,
 )
@@ -358,6 +361,18 @@ def admin_session(access: AdminSession, session: SessionDependency) -> dict:
     expires_at = min(access.last_active_at + IDLE, utc_value(access.absolute_expires_at))
     session.commit()
     return {"expires_at": expires_at, "absolute_expires_at": utc_value(access.absolute_expires_at)}
+
+
+@router.post("/health")
+def admin_health(
+    _access: AdminSession, session: SessionDependency, storage: PrivateObjectStorageDependency,
+) -> dict:
+    checks = readiness_checks(session, storage)
+    now = datetime.now(UTC)
+    return {
+        "service": {"checked_at": now.isoformat(), **checks},
+        **{source: read_report(REPORT_DIRECTORY, source, now) for source in REPORT_LIFETIMES},
+    }
 
 
 @router.post("/logout", status_code=204)

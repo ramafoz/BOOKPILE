@@ -236,6 +236,19 @@ def run_maintenance(
     )
 
 
+def readiness_checks(session: Session, storage: CoverStorage) -> dict[str, str]:
+    checks = {"database": "ready", "private_objects": "ready"}
+    try:
+        session.execute(text("SELECT 1"))
+    except Exception:
+        checks["database"] = "unavailable"
+    try:
+        storage.check_ready()
+    except Exception:
+        checks["private_objects"] = "unavailable"
+    return checks
+
+
 def collect_operations_status(
     session: Session,
     storage: CoverStorage,

@@ -1150,6 +1150,47 @@ with `systemd-analyze verify`, exercise a successful oneshot, and prove the
 operator email route with Healthchecks' notification test; never manufacture
 a failure against live private objects.
 
+### View operational health in the Server console
+
+Open **View operational health** in `/admin-access` after opening the admin
+session with a passkey. **Refresh results** reads the latest available results.
+It runs only the same lightweight dependency probes as `/health/ready`.
+The other sections display results from the existing scheduled checks:
+
+- **Backup freshness** shows the result and the age at the time of the
+  freshness check.
+- **Email queue** shows failed and overdue outbox counts. It measures the
+  queue's health. External delivery monitoring remains separate.
+- **Deep reconciliation** shows aggregate expected, stored, missing, orphaned
+  and mismatched private-object counts.
+- **D5 indicators** show the seven totals from the existing 15-minute
+  collector and the fixed readiness `503` breakdown across revisions. HTTP
+  `503` responses also contribute to the HTTP `5xx` total.
+
+Each section shows its check time when available. Backup, email and D5 reports
+expire after 35 minutes. Deep reports expire after 27 hours. An absent or
+invalid report displays **No data**. An expired report displays **Out of date**
+with its timestamp and without its totals.
+
+For an explicitly authorized rollout, install
+`server/src/bookpile_server/console_health.py` as the root-owned
+`/usr/local/libexec/bookpile-console-health.py` before updating any units.
+Create the dedicated root-owned directory `/var/lib/bookpile/console-health`
+with mode `0755`. The API mounts only that directory, read-only. Report files
+contain allowlisted fields and are replaced atomically. The wrapper preserves
+the underlying command's stdout and exit status, including the input to the
+D5 alert evaluator. If publication fails, the last published report ages out
+and the existing alerts continue to use their normal signals.
+
+Update the installed backup-check, operations-check, deep-check and
+defensive-metrics units to invoke the helper, preserving the environment,
+working directory, schedule, drop-ins and monitor destinations already
+approved for that host. Verify the unit definitions before reloading systemd.
+During acceptance, compare the console with the existing check results, verify
+the report mount is read-only and confirm the timers and external signals
+still work. The admin view exposes aggregate results only. The API needs no
+access to Journald, Docker, the backup repository or the A3 audit schema.
+
 ### External lightweight-operations dead-man switch (staging)
 
 The external check `BOOKPILE staging - operaciones` follows the staging
