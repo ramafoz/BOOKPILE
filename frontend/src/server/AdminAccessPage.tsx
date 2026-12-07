@@ -47,10 +47,24 @@ const invitationCopy: Record<AppLocale, { id: string; revoke: string; done: stri
   zh: { id: "账户邀请编号", revoke: "使用通行密钥验证并撤销邀请", done: "邀请已撤销。" },
 };
 
+const invitationManagement: Record<AppLocale, [title: string, open: string]> = {
+  en: ["Invitation management", "Manage invitations"],
+  gl: ["Xestión de invitacións", "Xestionar invitacións"],
+  es: ["Gestión de invitaciones", "Gestionar invitaciones"],
+  pt: ["Gestão de convites", "Gerir convites"],
+  ca: ["Gestió d’invitacions", "Gestiona les invitacions"],
+  it: ["Gestione degli inviti", "Gestisci gli inviti"],
+  fr: ["Gestion des invitations", "Gérer les invitations"],
+  eu: ["Gonbidapenen kudeaketa", "Kudeatu gonbidapenak"],
+  oc: ["Gestion des invitacions", "Gestionar es invitacions"],
+  zh: ["邀请管理", "管理邀请"],
+};
+
 export default function AdminAccessPage() {
   const { locale, t } = useLocale();
   const words = copy[locale];
   const invitationWords = invitationCopy[locale];
+  const [invitationHeading, manageInvitations] = invitationManagement[locale];
   const invitationText = authenticatedCopy(locale);
   const [options, setOptions] = useState<Awaited<ReturnType<typeof serverApi.adminOptions>> | null>(null);
   const [code, setCode] = useState("");
@@ -193,42 +207,52 @@ export default function AdminAccessPage() {
     {error && <p className="server-message error" role="alert">{error}</p>}
     {registered && <p className="server-message success" role="status">{words.registered}</p>}
     {expires && <p role="status">{words.expires} {new Date(expires).toLocaleTimeString(intlLocale(locale))}</p>}
-    {expires && <AdminServiceHealth busy={busy} run={runSessionAction} />}
-    {expires && <AdminStorageCapacityView busy={busy} run={runSessionAction} />}
-    {expires && <AdminAccountDirectory busy={busy} run={runSessionAction}
-      verifyWithKey={supported ? verifyWithKey : undefined} />}
-    {expires && securityCasesEnabled && <AdminSecurityCases busy={busy} run={runSessionAction}
-      verifyWithKey={supported && securityIpRevealEnabled ? verifyWithKey : undefined} />}
-    {supported && expires && <div className="server-form">
-      <button type="button" className="server-submit" disabled={busy} onClick={createInvitation}>
-        {invitationText("createAccountInvitation")}
-      </button>
-      {createdInvitation && invitationLink && <>
-        <p className="server-message success" role="status">{invitationText("invitationReady")}</p>
-        <label className="server-field">
-          <span>{invitationText("invitationLink")}</span>
-          <input readOnly autoComplete="off" value={invitationLink} onFocus={(event) => event.currentTarget.select()} />
-        </label>
-        <button type="button" onClick={() => void copyInvitation(invitationLink)}>{invitationText("copyLinkOnly")}</button>
-        <small>{invitationText("invitationExpires", { date: formatLocalDateTime(createdInvitation.expires_at, locale) })}</small>
-        {copyStatus === "copied" && <p role="status">{invitationText("copied", { label: invitationText("invitationLink") })}</p>}
-        {copyStatus === "failed" && <p role="alert">{invitationText("clipboardFailed")}</p>}
-      </>}
+    {expires && <div className="server-admin-sections">
+      <AdminServiceHealth busy={busy} run={runSessionAction} />
+      <AdminStorageCapacityView busy={busy} run={runSessionAction} />
+      <AdminAccountDirectory busy={busy} run={runSessionAction}
+        verifyWithKey={supported ? verifyWithKey : undefined} />
+      {securityCasesEnabled && <AdminSecurityCases busy={busy} run={runSessionAction}
+        verifyWithKey={supported && securityIpRevealEnabled ? verifyWithKey : undefined} />}
+      {supported && <section className="server-admin-accounts" aria-labelledby="admin-invitations-heading">
+        <h3 id="admin-invitations-heading">{invitationHeading}</h3>
+        <details className="server-admin-disclosure">
+          <summary>{manageInvitations}</summary>
+          <div className="server-admin-disclosure-content">
+            <div className="server-form">
+              <button type="button" disabled={busy} onClick={createInvitation}>
+                {invitationText("createAccountInvitation")}
+              </button>
+              {createdInvitation && invitationLink && <>
+                <p className="server-message success" role="status">{invitationText("invitationReady")}</p>
+                <label className="server-field">
+                  <span>{invitationText("invitationLink")}</span>
+                  <input readOnly autoComplete="off" value={invitationLink} onFocus={(event) => event.currentTarget.select()} />
+                </label>
+                <button type="button" onClick={() => void copyInvitation(invitationLink)}>{invitationText("copyLinkOnly")}</button>
+                <small>{invitationText("invitationExpires", { date: formatLocalDateTime(createdInvitation.expires_at, locale) })}</small>
+                {copyStatus === "copied" && <p role="status">{invitationText("copied", { label: invitationText("invitationLink") })}</p>}
+                {copyStatus === "failed" && <p role="alert">{invitationText("clipboardFailed")}</p>}
+              </>}
+            </div>
+            <form className="server-form" onSubmit={revokeInvitation}>
+              <label className="server-field">
+                <span>{invitationWords.id}</span>
+                <input autoComplete="off" required maxLength={36} disabled={busy}
+                  pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                  value={invitationId} onChange={(event) => {
+                    setInvitationId(event.target.value.trim());
+                    setInvitationRevoked(false);
+                  }} />
+              </label>
+              <button type="submit" disabled={busy}>{invitationWords.revoke}</button>
+              {invitationRevoked && <p className="server-message success" role="status">{invitationWords.done}</p>}
+            </form>
+          </div>
+        </details>
+      </section>}
     </div>}
-    {supported && expires && <form className="server-form" onSubmit={revokeInvitation}>
-      <label className="server-field">
-        <span>{invitationWords.id}</span>
-        <input autoComplete="off" required maxLength={36} disabled={busy}
-          pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-          value={invitationId} onChange={(event) => {
-            setInvitationId(event.target.value.trim());
-            setInvitationRevoked(false);
-          }} />
-      </label>
-      <button type="submit" className="server-submit" disabled={busy}>{invitationWords.revoke}</button>
-      {invitationRevoked && <p className="server-message success" role="status">{invitationWords.done}</p>}
-    </form>}
-    {supported && (options ? <form className="server-form" onSubmit={submit}>
+    {supported && !expires && (options ? <form className="server-form" onSubmit={submit}>
       {options.ceremony === "registration" && <label className="server-field">
         <span>{words.code}</span>
         <input type="password" autoComplete="off" required maxLength={128} value={code}

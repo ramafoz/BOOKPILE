@@ -1162,6 +1162,9 @@ rollback restores the forward configuration.
   address, denial when the recorder rejected the result, and removal of the
   panel on admin logout. D3-L and the staging rehearsal remain open until
   the isolated synthetic case has been verified on the installed host.
+  The staging mobile browser listed minimized events and the operator matched
+  the synthetic event through the bounded host listing. The reveal control
+  did not appear in that session and staged disclosure remains unverified.
 - [ ] Provide no shell, Docker control, SQL console, secret viewer, raw-log
   browser, email body/token access, impersonation or private-library browsing.
 
@@ -1335,6 +1338,9 @@ assignment stays in place for the remaining console rehearsals.
   manipulation.
 - [ ] Complete keyboard, screen-reader, mobile and browser acceptance without
   weakening the authentication boundary.
+  A local Chrome rehearsal at 390 pixels verified five sibling admin sections,
+  separate incident and invitation controls, the synthetic single-IP flow and
+  removal of controls at admin logout. Staging mobile acceptance remains open.
   On 2026-11-27, an automated local Chrome rehearsal of revision `956655a`
   used a virtual passkey and a disposable PostgreSQL `_test` database. It
   verified creation and clipboard copy, a prefilled registration form with the
