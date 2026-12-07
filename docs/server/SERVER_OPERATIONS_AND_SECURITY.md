@@ -1820,6 +1820,25 @@ admin sessions, the approved origin and both CSRF tokens. Account identifiers
 needed to request a detail stay in the request body. Successful query responses
 are not cacheable. The queries leave the administrative expiry deadline intact.
 
+### View platform storage quotas
+
+Open **View storage quotas** in `/admin-access` after opening the admin session
+with a passkey. The panel shows the sum of assigned account quotas, the bytes
+already charged to those quotas, and the remaining logical quota across the
+platform. **Refresh quotas** reads the latest figures.
+
+The calculation uses the same logical account-data sizes and allocated shares
+of active libraries as the existing account detail. Each allocated share contributes
+once, including when a library has multiple Owners. Accounts without a stored
+entitlement do not enter these totals. The remaining quota is the aggregate
+accounting margin. Provider capacity and the space available to individual
+accounts are measured separately.
+
+The query requires the current platform role, ordinary and admin sessions,
+the approved origin and both CSRF tokens. The response contains only the three
+aggregate byte values and is served with `Cache-Control: no-store`. The query
+does not extend the administrative session.
+
 ### Suspend, reactivate or sign out a Server account
 
 Apply migration `0031_admin_account_actions` before using the actions in the

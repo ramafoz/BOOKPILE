@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import AdminAccountDirectory from "./AdminAccountDirectory";
 import AdminServiceHealth from "./AdminServiceHealth";
+import AdminStorageCapacityView from "./AdminStorageCapacity";
 import { authenticatedCopy } from "./authenticatedCopy";
 import { privateAccountInvitationLink } from "./invitationCopy";
 import { useLocale } from "./LocaleContext";
@@ -181,6 +182,7 @@ export default function AdminAccessPage() {
     {registered && <p className="server-message success" role="status">{words.registered}</p>}
     {expires && <p role="status">{words.expires} {new Date(expires).toLocaleTimeString(intlLocale(locale))}</p>}
     {expires && <AdminServiceHealth busy={busy} run={runSessionAction} />}
+    {expires && <AdminStorageCapacityView busy={busy} run={runSessionAction} />}
     {expires && <AdminAccountDirectory busy={busy} run={runSessionAction}
       verifyWithKey={supported ? verifyWithKey : undefined} />}
     {supported && expires && <div className="server-form">

@@ -322,6 +322,11 @@ def test_postgresql_host_platform_enrolment_is_atomic_and_audited(monkeypatch, e
                     assert datetime.fromisoformat(body.pop("last_successful_login_at")) == now
                     assert body == {**summary, "storage_used_bytes": 0, "storage_limit_bytes": 100_000_000,
                                     "state_confirmation_available": True, "suspension_review_available": True}
+                    capacity = browser.post(f"{directory}/storage-capacity", headers=headers)
+                    assert capacity.status_code == 200 and capacity.headers["Cache-Control"] == "no-store"
+                    assert capacity.json() == {
+                        "allocated_quota_bytes": 100_000_000, "used_bytes": 0, "remaining_quota_bytes": 100_000_000,
+                    }
 
                     invitation_path = "/api/v1/admin/account-invitations"
                     create_path = f"{invitation_path}/create"

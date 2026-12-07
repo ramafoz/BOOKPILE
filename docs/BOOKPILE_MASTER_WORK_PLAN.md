@@ -1105,8 +1105,16 @@ rollback restores the forward configuration.
   exposing library names, book metadata or object keys.
   The account detail reports only the logical storage total and quota.
   Usage combines account data with the existing allocated shares of active
-  libraries. Viewers receive no library storage charge. Service-wide capacity
-  remains open.
+  libraries. Viewers receive no library storage charge. The
+  [platform quota view](server/SERVER_OPERATIONS_AND_SECURITY.md#view-platform-storage-quotas)
+  adds total assigned quota, charged usage and remaining logical quota.
+  Service-wide display and authorization are covered by the
+  [automated route tests](../server/tests/test_admin_access.py). On 2026-12-07,
+  a separate local Chrome rehearsal with a disposable account and a virtual
+  passkey verified the three values, refresh and removal on admin logout at
+  390 pixels. The staging browser rehearsal remains open. Provider capacity
+  and load evidence remain tracked under
+  [capacity and reliability](#8-capacity-and-reliability-evidence).
 - [ ] Display service/backup/email/deep-check health and D5 aggregates.
   The Server console adds a read-only operational-health view after passkey
   sign-in. It reuses readiness and reads bounded reports from the existing

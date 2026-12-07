@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from ...config import get_settings
 from ...models import AccountStorageEntitlement, Library, LibraryStorageAllocation, PlatformRole, SecurityEvent, User
 from ...services.auth import utc_value
-from ...services.storage_accounting import calculate_account_data_bytes
+from ...services.storage_accounting import calculate_account_data_bytes, calculate_entitled_account_data_bytes
 from ...services.suspension_notices import account_review_mailbox
 from ..dependencies import CurrentAuthDependency, SessionDependency
 from .admin_account_actions import operator_mailbox
@@ -53,6 +53,12 @@ class AccountDetail(AccountSummary):
     suspension_review_available: bool
 
 
+class PlatformStorageCapacity(BaseModel):
+    allocated_quota_bytes: int
+    used_bytes: int
+    remaining_quota_bytes: int
+
+
 def account_summary_query():
     role = select(PlatformRole.user_id).where(
         PlatformRole.user_id == User.id, PlatformRole.role == "SYSTEM_ADMIN",
@@ -70,6 +76,24 @@ def list_accounts(payload: AccountPageRequest, _access: AdminSession, session: S
     return AccountPage(
         accounts=[AccountSummary(**row) for row in rows[:PAGE_SIZE]],
         next_offset=payload.offset + PAGE_SIZE if len(rows) > PAGE_SIZE else None,
+    )
+
+
+@router.post("/storage-capacity", name="admin_storage_capacity")
+def storage_capacity(_access: AdminSession, session: SessionDependency) -> PlatformStorageCapacity:
+    library_bytes = select(func.coalesce(func.sum(LibraryStorageAllocation.allocated_bytes), 0)).join(
+        Library, Library.id == LibraryStorageAllocation.library_id,
+    ).join(
+        AccountStorageEntitlement, AccountStorageEntitlement.user_id == LibraryStorageAllocation.user_id,
+    ).where(Library.state == "active").scalar_subquery()
+    quota, allocated = session.execute(
+        select(func.coalesce(func.sum(AccountStorageEntitlement.limit_bytes), 0), library_bytes)
+    ).one()
+    used = int(allocated) + calculate_entitled_account_data_bytes(session)
+    return PlatformStorageCapacity(
+        allocated_quota_bytes=int(quota),
+        used_bytes=used,
+        remaining_quota_bytes=max(0, int(quota) - used),
     )
 
 
