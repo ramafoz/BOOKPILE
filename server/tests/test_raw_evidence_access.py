@@ -106,6 +106,42 @@ def test_console_broker_lists_only_and_reuses_the_committed_audit_pipeline():
         broker["respond"]({**request, "operation": "reveal"}, evidence)
 
 
+@pytest.mark.parametrize("rejected", [None, "attempted", "succeeded"])
+def test_console_broker_reveals_one_synthetic_ip_only_after_both_audit_writes(rejected):
+    broker = runpy.run_path(str(SCRIPT.with_name("bookpile-console-evidence.py")))
+    selected = _event(0)
+    target = event_id(selected, KEY)
+    request = {
+        "operation": "reveal", "operator": "00000000-0000-0000-0000-000000000001",
+        "incident": "INC-SYNTHETIC", "window_start": _context()["start"].isoformat(),
+        "window_end": _context()["end"].isoformat(), "event_id": target,
+        "reason": "confirm_attribution", "authorized_until": (datetime.now(UTC) + timedelta(minutes=1)).isoformat(),
+    }
+    trace = []
+
+    def write_audit(payload):
+        trace.append(payload["result"])
+        assert payload["action"] == "console_evidence_reveal"
+        assert payload["incident_id"] == request["incident"]
+        assert payload["operator"] == request["operator"]
+        assert payload["target"] == target
+        assert selected["client_ip"] not in json.dumps(payload)
+        if payload["result"] == rejected:
+            raise EvidenceAccessError("Synthetic audit failure")
+
+    def read_events(_):
+        trace.append("read")
+        return [selected, _event(1, client_ip="2001:db8::10")]
+
+    evidence = {**MODULE, "_read_key": lambda _: KEY, "read_events": read_events, "audit_record": write_audit}
+    if rejected is None:
+        assert broker["respond"](request, evidence) == {"event_id": target, "client_ip": selected["client_ip"]}
+    else:
+        with pytest.raises(EvidenceAccessError, match="Synthetic audit failure"):
+            broker["respond"](request, evidence)
+    assert trace == (["attempted"] if rejected == "attempted" else ["attempted", "read", "succeeded"])
+
+
 def test_reveal_requires_and_returns_exactly_one_retained_event() -> None:
     first = _event(0)
     second = _event(1, client_ip="192.0.2.11")

@@ -49,8 +49,10 @@ includes a keyed client correlation and no client address. Cases and event
 links expire through hourly maintenance after the 14-day window. Lifecycle
 and evidence access entries follow the independent A3 retention policy.
 The console accepts neither raw logs nor IP searches, bulk address requests
-or exports. After WebAuthn step-up, policy permits disclosing one retained IP
-for one event associated with an open incident.
+or exports. After WebAuthn step-up and a recorded reason, the console can
+disclose one retained IP for one event associated with an open incident.
+The attempt must be committed before reading and the result before release.
+The returned address is temporary and is excluded from the A3 payload.
 
 ## Dormant host-access control
 

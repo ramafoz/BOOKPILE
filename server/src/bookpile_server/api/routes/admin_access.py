@@ -363,6 +363,9 @@ def admin_session(access: AdminSession, session: SessionDependency) -> dict:
     return {
         "expires_at": expires_at, "absolute_expires_at": utc_value(access.absolute_expires_at),
         "security_cases_enabled": get_settings().admin_security_cases_enabled,
+        "security_ip_reveal_enabled": (
+            get_settings().admin_security_cases_enabled and get_settings().admin_security_ip_reveal_enabled
+        ),
     }
 
 

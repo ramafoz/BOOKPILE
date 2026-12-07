@@ -59,6 +59,7 @@ export default function AdminAccessPage() {
   const [registered, setRegistered] = useState(false);
   const [expires, setExpires] = useState<string | null>(null);
   const [securityCasesEnabled, setSecurityCasesEnabled] = useState(false);
+  const [securityIpRevealEnabled, setSecurityIpRevealEnabled] = useState(false);
   const [invitationId, setInvitationId] = useState("");
   const [invitationRevoked, setInvitationRevoked] = useState(false);
   const [createdInvitation, setCreatedInvitation] = useState<CreatedAdminAccountInvitation | null>(null);
@@ -81,6 +82,7 @@ export default function AdminAccessPage() {
   function clearSession() {
     setExpires(null);
     setSecurityCasesEnabled(false);
+    setSecurityIpRevealEnabled(false);
     setCreatedInvitation(null);
     setCopyStatus(null);
   }
@@ -89,6 +91,7 @@ export default function AdminAccessPage() {
     const session = await serverApi.adminSession();
     setExpires(session.expires_at);
     setSecurityCasesEnabled(session.security_cases_enabled === true);
+    setSecurityIpRevealEnabled(session.security_ip_reveal_enabled === true);
   }
 
   async function run(action: () => Promise<void>) {
@@ -194,7 +197,8 @@ export default function AdminAccessPage() {
     {expires && <AdminStorageCapacityView busy={busy} run={runSessionAction} />}
     {expires && <AdminAccountDirectory busy={busy} run={runSessionAction}
       verifyWithKey={supported ? verifyWithKey : undefined} />}
-    {expires && securityCasesEnabled && <AdminSecurityCases busy={busy} run={runSessionAction} />}
+    {expires && securityCasesEnabled && <AdminSecurityCases busy={busy} run={runSessionAction}
+      verifyWithKey={supported && securityIpRevealEnabled ? verifyWithKey : undefined} />}
     {supported && expires && <div className="server-form">
       <button type="button" className="server-submit" disabled={busy} onClick={createInvitation}>
         {invitationText("createAccountInvitation")}

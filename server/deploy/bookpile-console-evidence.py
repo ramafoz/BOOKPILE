@@ -3,6 +3,7 @@
 
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import runpy
 import stat
@@ -12,26 +13,49 @@ import sys
 ACCESS = Path("/usr/local/sbin/bookpile-raw-evidence-access")
 REQUEST_LIMIT = 1024
 LIST_FIELDS = {"operation", "operator", "incident", "window_start", "window_end"}
+REVEAL_FIELDS = LIST_FIELDS | {"event_id", "reason", "authorized_until"}
+REVEAL_REASONS = {
+    "confirm_attribution": "Confirm attribution of the selected defensive event.",
+    "contain_abuse": "Identify the client of the selected event for active abuse containment.",
+    "validate_mitigation": "Verify the client of the selected event after a mitigation.",
+}
 
 
 def respond(request, evidence):
-    if not isinstance(request, dict) or set(request) != LIST_FIELDS or request["operation"] != "list":
+    if not isinstance(request, dict) or not all(isinstance(value, str) for value in request.values()):
         raise ValueError("Invalid evidence operation")
-    if not all(isinstance(value, str) for value in request.values()):
-        raise ValueError("Invalid evidence request")
-    return evidence["execute"](
-        mode="list",
+    operation = request.get("operation")
+    if operation == "list" and set(request) == LIST_FIELDS:
+        reason = "Review the normalized events linked to the incident."
+        deadline = None
+    elif operation == "reveal" and set(request) == REVEAL_FIELDS:
+        reason = REVEAL_REASONS[request["reason"]]
+        deadline = evidence["parse_time"](request["authorized_until"])
+        now = datetime.now(UTC)
+        if not now < deadline <= now + timedelta(minutes=5):
+            raise ValueError("Recent authorization required")
+        if evidence["EVENT_ID"].fullmatch(request["event_id"]) is None:
+            raise ValueError("Invalid event identifier")
+    else:
+        raise ValueError("Invalid evidence operation")
+    result = evidence["execute"](
+        mode=operation,
         operator=request["operator"],
         incident=request["incident"],
-        reason="Review the normalized events linked to the incident.",
+        reason=reason,
         start=evidence["parse_time"](request["window_start"]),
         end=evidence["parse_time"](request["window_end"]),
         key=evidence["_read_key"](evidence["KEY_PATH"]),
         load_events=lambda: evidence["read_events"](evidence["SOURCE"]),
-        requested_event_id=None,
+        requested_event_id=request.get("event_id"),
         write_audit=evidence["audit_record"],
         console=True,
     )
+    if deadline is None:
+        return result
+    if datetime.now(UTC) >= deadline:
+        raise ValueError("Authorization expired")
+    return {"event_id": result["event"]["event_id"], "client_ip": result["event"]["client_ip"]}
 
 
 def main() -> int:

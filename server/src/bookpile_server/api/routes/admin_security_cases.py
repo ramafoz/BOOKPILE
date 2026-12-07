@@ -14,7 +14,8 @@ from ...models import AdminSecurityCase, AdminSecurityCaseEvent
 from ...services.auth import utc_value
 from ..dependencies import SessionDependency
 from .admin_access import (
-    AdminSession, limit_attempt, read_admin_json, require_admin_origin, session_deadline,
+    AdminSession, AdminStepUp, limit_attempt, read_admin_json, require_admin_origin,
+    session_deadline, step_up_deadline,
 )
 
 
@@ -47,6 +48,11 @@ class CaseWindow(BaseModel):
     model_config = ConfigDict(extra="forbid")
     window_start: AwareDatetime
     window_end: AwareDatetime
+
+
+class RevealSelection(CaseSelection):
+    event_id: console_evidence.EventId
+    reason: console_evidence.RevealReason
 
 
 async def read_payload[T: BaseModel](request: Request, model: type[T]) -> T:
@@ -163,3 +169,44 @@ def load_case_events(selection: CaseSelection, access: AdminSession, session: Se
 async def query_events(request: Request, access: AdminSession, session: SessionDependency) -> dict:
     selection = await read_payload(request, CaseSelection)
     return await run_in_threadpool(load_case_events, selection, access, session)
+
+
+def require_reveal_enabled() -> None:
+    if not get_settings().admin_security_ip_reveal_enabled:
+        raise HTTPException(404)
+
+
+def reveal_case_address(selection: RevealSelection, access: AdminStepUp, session: SessionDependency) -> dict:
+    case = open_case(session, selection.case_id)
+    if session.get(AdminSecurityCaseEvent, (case.id, selection.event_id)) is None:
+        raise HTTPException(409, "Event is unavailable for this security case")
+    deadline = step_up_deadline(access)
+    if deadline is None or datetime.now(UTC) >= deadline:
+        raise HTTPException(403, "Recent WebAuthn reverification required")
+
+    # A successful assertion authorizes one broker call. Persist its
+    # consumption even when the host refuses the attempt.
+    access.step_up_verified_at = None
+    try:
+        session.flush()
+        try:
+            address = console_evidence.reveal_address(
+                broker_context(access, case), selection.event_id, selection.reason, deadline,
+            )
+        except console_evidence.EvidenceUnavailable:
+            raise HTTPException(503, "Client address is unavailable") from None
+        finally:
+            session.commit()
+    except SQLAlchemyError:
+        session.rollback()
+        raise HTTPException(503, "Client address is unavailable") from None
+    if datetime.now(UTC) >= deadline:
+        raise HTTPException(403, "Recent WebAuthn reverification required")
+    return {"client_ip": address}
+
+
+@router.post("/reveal", dependencies=[Depends(require_reveal_enabled), Depends(limit_attempt)],
+             name="admin_reveal_security_case_client_ip")
+async def reveal_event(request: Request, access: AdminStepUp, session: SessionDependency) -> dict:
+    selection = await read_payload(request, RevealSelection)
+    return await run_in_threadpool(reveal_case_address, selection, access, session)

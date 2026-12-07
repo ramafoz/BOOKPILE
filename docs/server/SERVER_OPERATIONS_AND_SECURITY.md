@@ -926,6 +926,30 @@ the dedicated socket. The existing host-only command and A3 services remain
 available. Use synthetic evidence for an initial rehearsal and keep only
 redacted results.
 
+#### Reveal one client IP for an open incident
+
+The individual reveal requires
+`BOOKPILE_SERVER_ADMIN_SECURITY_IP_REVEAL_ENABLED=true` as a separate,
+explicitly approved API setting in addition to the case view. The installed
+host scripts must match the deployed revision. The dedicated socket accepts
+requests only from the trusted Server API. It does not expose a general
+command, the raw source, the audit socket or the identifier key to the API.
+
+Open an incident, review the normalized events, select **Reveal client IP**
+on one event, select a reason and verify with the passkey. The verification
+is valid for up to five minutes and consumed for one request to the host.
+The host resolves the one event in the case window and responds only after
+the A3 recorder has accepted both the attempt and the result. A closed
+incident, an event from another incident, expired evidence, an unavailable
+recorder or an unsuccessful verification cannot return an address.
+
+The panel hides the address after 30 seconds or when dismissed, when the
+tab is hidden, when the case view closes or when the admin session ends.
+For staging acceptance use a synthetic event in a disposable incident and
+record only the outcome. Verify the scoped attempt and result and run the
+chain verifier. For an audit failure rehearsal, use an isolated recorder
+fixture rather than disrupting the active staging ledger.
+
 ### A3 immutable administration audit
 
 The repository contains the A3 implementation, but merging it does not change

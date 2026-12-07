@@ -1150,6 +1150,18 @@ rollback restores the forward configuration.
   WebAuthn step-up. The endpoint accepts the incident ID and event ID, not an IP
   search, and provides no bulk listing, export or access to the underlying raw
   request log.
+  The Server implementation consumes one recent passkey reverification per
+  host request and enforces the open case and reviewed event link. The
+  existing host reader records the attempt and result through A3. This
+  capability remains off by default. On 2026-12-07, automated route and
+  host-adapter tests covered missing and expired reverification, closed and
+  mismatched cases, denied audit writes and authorization replay. A separate
+  local Chrome rehearsal at 390 pixels used a disposable incident, a virtual
+  passkey, synthetic D6 data and a simulated A3 recorder. It verified the
+  normalized list, selection of a reason, display and dismissal of one
+  address, denial when the recorder rejected the result, and removal of the
+  panel on admin logout. D3-L and the staging rehearsal remain open until
+  the isolated synthetic case has been verified on the installed host.
 - [ ] Provide no shell, Docker control, SQL console, secret viewer, raw-log
   browser, email body/token access, impersonation or private-library browsing.
 
