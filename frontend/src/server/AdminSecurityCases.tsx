@@ -72,63 +72,85 @@ export default function AdminSecurityCases({ busy, run, verifyWithKey }: Props) 
     void run(async () => setEvents((await serverApi.adminSecurityCaseEvents(item.id)).events));
   }
 
-  return <details onToggle={(event) => {
-    if (!event.currentTarget.open) setRevealTarget(null);
-  }}>
-    <summary>{title}</summary>
-    <form className="server-form" onSubmit={openCase}>
-      <label className="server-field">{from}
-        <input type="datetime-local" step="0.001" value={start}
-          onChange={(event) => setStart(event.target.value)} required disabled={busy} />
-      </label>
-      <label className="server-field">{until}
-        <input type="datetime-local" step="0.001" value={end}
-          onChange={(event) => setEnd(event.target.value)} required disabled={busy} />
-      </label>
-      {invalid && <p role="alert">{interval}</p>}
-      <button type="submit" disabled={busy}>{create}</button>
-    </form>
-    <div className="server-form">
-      <label className="server-field">{title}
-        <select value={status} disabled={busy} onChange={(event) => {
-          const next = event.target.value === "closed" ? "closed" : "open";
-          void run(() => load(next));
-        }}><option value="open">{open}</option><option value="closed">{closed}</option></select>
-      </label>
-      <button type="button" disabled={busy} onClick={() => void run(() => load(status))}>{refresh}</button>
-    </div>
-    {result && result.cases.length === 0 && <p role="status">{noCases}</p>}
-    {result?.truncated && <p role="status">{truncated}</p>}
-    {result?.cases.map((item) => <section key={item.id}>
-      <h3 style={{ overflowWrap: "anywhere" }}>{item.reference}</h3>
-      <p>{formatLocalDateTime(item.window_start, locale)} – {formatLocalDateTime(item.window_end, locale)}</p>
-      {!item.closed_at && <div className="server-card-links">
-        <button type="button" disabled={busy} onClick={() => showEvents(item)}>{review}</button>
-        <button type="button" disabled={busy} onClick={() => void run(async () => {
-          await serverApi.closeAdminSecurityCase(item.id);
-          await load("open");
-        })}>{close}</button>
-      </div>}
-      {selected === item.id && events && (events.length === 0 ? <p role="status">{noEvents}</p> :
-        <ul>{events.map((event) => <li key={event.event_id}>
-          <strong>{event.event_class === "scanner_probe" ? scanner : health} · {observed}</strong>
-          <dl style={{ overflowWrap: "anywhere" }}>
-            <dt>{eventTime}</dt><dd>{formatLocalDateTime(event.occurred_at, locale)}</dd>
-            <dt>{correlation}</dt><dd>{event.client_correlation}</dd>
-            <dt>{revision}</dt><dd>{event.deployment_revision}</dd>
-          </dl>
-          {verifyWithKey && <div>
-            <button type="button" disabled={busy} aria-expanded={revealTarget === event.event_id}
-              onClick={() => setRevealTarget(revealTarget === event.event_id ? null : event.event_id)}>
-              {ipActions[locale]}
-            </button>
-            {revealTarget === event.event_id && <AdminSecurityIpReveal caseId={item.id} eventId={event.event_id}
-              busy={busy} run={run} verifyWithKey={verifyWithKey} />}
+  const [viewCases, caseStatus, ipUnavailable] = sectionCopy[locale];
+
+  return <section className="server-admin-accounts" aria-labelledby="admin-security-cases-heading">
+    <h3 id="admin-security-cases-heading">{title}</h3>
+    <details className="server-admin-disclosure" onToggle={(event) => {
+      if (!event.currentTarget.open) setRevealTarget(null);
+    }}>
+      <summary>{viewCases}</summary>
+      <div className="server-admin-disclosure-content">
+        <form className="server-form" onSubmit={openCase}>
+          <label className="server-field">{from}
+            <input type="datetime-local" step="0.001" value={start}
+              onChange={(event) => setStart(event.target.value)} required disabled={busy} />
+          </label>
+          <label className="server-field">{until}
+            <input type="datetime-local" step="0.001" value={end}
+              onChange={(event) => setEnd(event.target.value)} required disabled={busy} />
+          </label>
+          {invalid && <p role="alert">{interval}</p>}
+          <button type="submit" disabled={busy}>{create}</button>
+        </form>
+        <div className="server-form">
+          <label className="server-field">{caseStatus}
+            <select value={status} disabled={busy} onChange={(event) => {
+              const next = event.target.value === "closed" ? "closed" : "open";
+              void run(() => load(next));
+            }}><option value="open">{open}</option><option value="closed">{closed}</option></select>
+          </label>
+          <button type="button" disabled={busy} onClick={() => void run(() => load(status))}>{refresh}</button>
+        </div>
+        {result && result.cases.length === 0 && <p role="status">{noCases}</p>}
+        {result?.truncated && <p role="status">{truncated}</p>}
+        {result?.cases.map((item) => <section className="server-admin-incident" key={item.id}>
+          <h4>{item.reference}</h4>
+          <p>{formatLocalDateTime(item.window_start, locale)} – {formatLocalDateTime(item.window_end, locale)}</p>
+          {!item.closed_at && <div className="server-admin-account-pages">
+            <button type="button" disabled={busy} onClick={() => showEvents(item)}>{review}</button>
+            <button type="button" disabled={busy} onClick={() => void run(async () => {
+              await serverApi.closeAdminSecurityCase(item.id);
+              await load("open");
+            })}>{close}</button>
           </div>}
-        </li>)}</ul>)}
-    </section>)}
-  </details>;
+          {selected === item.id && events && (events.length === 0 ? <p role="status">{noEvents}</p> : <>
+            {!verifyWithKey && <p role="status">{ipUnavailable}</p>}
+            <ul className="server-admin-incident-events">{events.map((event) => <li key={event.event_id}>
+              <strong>{event.event_class === "scanner_probe" ? scanner : health} · {observed}</strong>
+              <dl className="server-admin-account-facts">
+                <div><dt>{eventTime}</dt><dd>{formatLocalDateTime(event.occurred_at, locale)}</dd></div>
+                <div><dt>{correlation}</dt><dd>{event.client_correlation}</dd></div>
+                <div><dt>{revision}</dt><dd>{event.deployment_revision}</dd></div>
+              </dl>
+              {verifyWithKey && <div>
+                <button type="button" disabled={busy} aria-expanded={revealTarget === event.event_id}
+                  onClick={() => setRevealTarget(revealTarget === event.event_id ? null : event.event_id)}>
+                  {ipActions[locale]}
+                </button>
+                {revealTarget === event.event_id && <AdminSecurityIpReveal caseId={item.id} eventId={event.event_id}
+                  busy={busy} run={run} verifyWithKey={verifyWithKey} />}
+              </div>}
+            </li>)}</ul>
+          </>)}
+        </section>)}
+      </div>
+    </details>
+  </section>;
 }
+
+const sectionCopy: Record<AppLocale, [open: string, status: string, ipUnavailable: string]> = {
+  en: ["View incidents", "Incident status", "IP reveal is unavailable in this session."],
+  gl: ["Ver incidentes", "Estado do incidente", "A consulta da IP non está dispoñible nesta sesión."],
+  es: ["Ver incidentes", "Estado del incidente", "La consulta de IP no está disponible en esta sesión."],
+  pt: ["Ver incidentes", "Estado do incidente", "A consulta de IP não está disponível nesta sessão."],
+  ca: ["Mostra els incidents", "Estat de l’incident", "La consulta de la IP no està disponible en aquesta sessió."],
+  it: ["Visualizza gli incidenti", "Stato dell’incidente", "La visualizzazione dell’IP non è disponibile in questa sessione."],
+  fr: ["Voir les incidents", "État de l’incident", "La consultation de l’IP est indisponible dans cette session."],
+  eu: ["Ikusi gorabeherak", "Gorabeheraren egoera", "IPa kontsultatzea ez dago erabilgarri saio honetan."],
+  oc: ["Veir es incidents", "Estat der incident", "Era consulta dera IP non ei disponibla en aguesta session."],
+  zh: ["查看调查", "调查状态", "此会话无法查看 IP。"],
+};
 
 const ipActions: Record<AppLocale, string> = {
   en: "Reveal client IP", es: "Mostrar IP del cliente", gl: "Amosar o IP do cliente",

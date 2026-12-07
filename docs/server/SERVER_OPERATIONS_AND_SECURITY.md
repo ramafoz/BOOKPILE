@@ -927,7 +927,7 @@ key, validator, A3 socket and audit bridge permissions.
 
 When explicitly authorized, set `BOOKPILE_SERVER_ADMIN_SECURITY_CASES_ENABLED=true`
 in the API runtime settings and recreate the API. In `/admin-access`, sign
-in with a passkey, open **Security incidents**, and open a case using the
+in with a passkey, select **View incidents** under **Security incidents**, and open a case using the
 past interval under investigation (up to 15 minutes). Refresh or filter
 cases by state. **Review events** returns at most 20 normalized events for
 an open case. If the window contains more events, close the case and open
@@ -1959,7 +1959,8 @@ revive old sessions.
 
 Apply migration `0030_admin_invitation_creation` before exposing creation.
 Open `/admin-access` with an active platform assignment and sign in with the
-registered passkey. Choose **Create an account invitation**. Creation requires
+registered passkey. Under **Invitation management**, choose **Manage invitations**
+and then **Create an account invitation**. Creation requires
 a current administrative session. The additional passkey check applies to
 revocation.
 
@@ -1981,7 +1982,7 @@ transcripts, screenshots and evidence.
 ### Revoke an account invitation from the console
 
 Apply migration `0029_admin_invitation_revocation` before exposing invitation
-revocation. Open the administrative session, enter the account invitation ID
+revocation. Open the administrative session and **Manage invitations**. Enter the account invitation ID
 shown by the host's invitation creation command, and select the button to
 verify with the key and revoke the invitation. The console takes the ID printed
 separately by that command. The registration URL contains the invitation token

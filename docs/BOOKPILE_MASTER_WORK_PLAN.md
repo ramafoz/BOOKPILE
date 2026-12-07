@@ -1340,6 +1340,13 @@ assignment stays in place for the remaining console rehearsals.
   manipulation.
 - [ ] Complete keyboard, screen-reader, mobile and browser acceptance without
   weakening the authentication boundary.
+  On 2026-12-07 a local Chrome rehearsal of the Server frontend in `3f536a2`
+  at 390 pixels verified five sibling admin sections, separate incident and
+  invitation controls, the synthetic single-IP flow and removal of controls
+  at admin logout. In a separate staging mobile session on 2026-12-07 at
+  revision `54a4ad4625ba21bae47ffdd154070c3e485d9aa4`, the browser listed
+  minimized events and the operator matched the synthetic event through the
+  bounded host listing. The reveal control did not appear in that session.
   On 2026-11-27, an automated local Chrome rehearsal of revision `956655a`
   used a virtual passkey and a disposable PostgreSQL `_test` database. It
   verified creation and clipboard copy, a prefilled registration form with the

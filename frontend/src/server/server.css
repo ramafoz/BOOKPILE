@@ -214,11 +214,13 @@ button { cursor: pointer; }
 .server-card-links button,
 .server-danger-link { padding: 3px; border: 0; color: #7b4d38; background: transparent; text-decoration: underline; font-size: 13px; }
 .server-card-links button:hover { color: #a44d2c; }
-.server-admin-accounts { margin-block: 22px; padding-block: 16px; border-block: 1px solid #e4dacc; }
+.server-admin-sections { margin-top: 20px; }
+.server-admin-accounts { padding-block: 16px; border-top: 1px solid #e4dacc; }
 .server-admin-accounts h3 { margin: 0 0 10px; overflow-wrap: anywhere; }
 .server-admin-accounts ul { list-style: none; margin: 0; padding: 0; }
 .server-admin-accounts li + li { margin-top: 6px; }
-.server-admin-accounts button {
+.server-admin-accounts button,
+.server-admin-disclosure summary {
   min-height: 44px;
   padding: 7px 12px;
   border: 1px solid #d3c6b4;
@@ -228,8 +230,25 @@ button { cursor: pointer; }
   text-align: start;
   overflow-wrap: anywhere;
 }
-.server-admin-accounts button:hover:not(:disabled) { border-color: #286456; background: #e8f2ed; }
+.server-admin-accounts button:hover:not(:disabled),
+.server-admin-disclosure summary:hover { border-color: #286456; background: #e8f2ed; }
 .server-admin-accounts button:disabled { opacity: .58; }
+.server-admin-disclosure summary { width: fit-content; max-width: 100%; cursor: pointer; }
+.server-admin-disclosure-content { display: grid; gap: 16px; margin-top: 16px; }
+.server-admin-disclosure-content > p,
+.server-admin-incident p { margin: 0; }
+.server-admin-incident { min-width: 0; padding-top: 14px; border-top: 1px solid #e4dacc; overflow-wrap: anywhere; }
+.server-admin-incident h4 { margin: 0 0 6px; }
+.server-admin-incident > p[role="status"] { margin-top: 10px; }
+.server-admin-incident .server-admin-incident-events { margin-top: 10px; }
+.server-admin-incident-events > li {
+  padding: 12px;
+  border: 1px solid #e4dacc;
+  border-radius: 8px;
+  background: #fffdf9;
+}
+.server-admin-incident-events .server-admin-account-facts { grid-template-columns: minmax(0, 1fr); margin: 8px 0 12px; }
+.server-admin-incident-events .server-form { margin-top: 10px; }
 .server-admin-accounts li button { display: grid; gap: 3px; width: 100%; }
 .server-admin-accounts li span { font-size: .875em; }
 .server-admin-account-pages { display: flex; flex-wrap: wrap; gap: 6px; }
