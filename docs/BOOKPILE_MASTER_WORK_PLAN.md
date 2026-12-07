@@ -1107,7 +1107,7 @@ rollback restores the forward configuration.
   require a ten-minute, one-use code sent to the configured, separate operator
   mailbox. Each successful action commits with its immutable audit row. See
   the [staging account actions rehearsal](#staging-account-actions-rehearsal).
-- [ ] Display storage entitlements, usage and aggregate capacity without
+- [x] Display storage entitlements, usage and aggregate capacity without
   exposing library names, book metadata or object keys.
   The account detail reports only the logical storage total and quota.
   Usage combines account data with the existing allocated shares of active
@@ -1118,8 +1118,11 @@ rollback restores the forward configuration.
   [automated route tests](../server/tests/test_admin_access.py). On 2026-12-07,
   a separate local Chrome rehearsal with a disposable account and a virtual
   passkey verified the three values, refresh and removal on admin logout at
-  390 pixels. The staging browser rehearsal remains open. Provider capacity
-  and load evidence remain tracked under
+  390 pixels. On the same date, after public readiness confirmed staging
+  revision `98db587ada459dc201009f42009542c170e94737`, the operator confirmed
+  in the browser that all three figures were displayed and refreshed.
+  The remaining figure is logical headroom within the assigned quotas.
+  Provider capacity and load evidence remain tracked under
   [capacity and reliability](#8-capacity-and-reliability-evidence).
 - [x] Display service/backup/email/deep-check health and D5 aggregates.
   The Server console adds a read-only operational-health view after passkey
