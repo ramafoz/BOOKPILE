@@ -1857,7 +1857,9 @@ the admin session, expires after two minutes, and can be used for one assertion
 attempt. Verification uses the registered key and requires authenticator PIN
 or biometric verification. The server measures five minutes from successful
 verification and rejects it at the five-minute boundary or when the admin
-session expires. Checking the session does not refresh reverification.
+session expires. Starting another reverification invalidates the previous grant
+immediately; cancellation or rejection requires a new successful assertion.
+Checking the session does not refresh reverification.
 
 Use the `AdminStepUp` dependency on each applicable platform action and keep
 the action in the transaction that holds the admin access row lock. Each route

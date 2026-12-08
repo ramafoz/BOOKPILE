@@ -406,6 +406,34 @@ def test_reveal_requires_linked_event_fresh_single_use_step_up_and_audit(operato
     assert browser.post(f"{PREFIX}/step-up/verify", headers=headers, json=proof).status_code == 403
 
 
+def test_new_reverification_invalidates_previous_grant_for_real_reveal(operator, session, monkeypatch):
+    browser, user_id, *_ = operator
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_SECURITY_CASES_ENABLED", "true")
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_SECURITY_IP_REVEAL_ENABLED", "true")
+    get_settings.cache_clear()
+    case = synthetic_case(session)
+    event_id = "f" * 64
+    session.add(AdminSecurityCaseEvent(case_id=case.id, event_id=event_id))
+    session.commit()
+    prepare(session, user_id)
+    key = Authenticator()
+    headers = open_session(browser, key)
+    calls = []
+    monkeypatch.setattr(console_evidence, "reveal_address", lambda *args: calls.append(args) or "192.0.2.41")
+    path = f"{CASES}/reveal"
+    payload = {"case_id": str(case.id), "event_id": event_id, "reason": "confirm_attribution"}
+    verify = f"{PREFIX}/step-up/verify"
+    assert browser.post(verify, headers=headers, json=step_up_proof(browser, headers, key)).status_code == 200
+    rejected = step_up_proof(browser, headers, key, verified=False)
+    assert browser.post(path, headers=headers, json=payload).status_code == 403
+    assert browser.post(verify, headers=headers, json=rejected).status_code == 403
+    assert browser.post(path, headers=headers, json=payload).status_code == 403
+    assert not calls
+    assert browser.post(verify, headers=headers, json=step_up_proof(browser, headers, key)).status_code == 200
+    assert browser.post(path, headers=headers, json=payload).status_code == 200
+    assert len(calls) == 1
+
+
 def test_explicit_role_and_webauthn_preserve_library_permissions(operator, session):
     browser, user_id, library_id, foreign_id = operator
     own = f"/api/v1/libraries/{library_id}/members"

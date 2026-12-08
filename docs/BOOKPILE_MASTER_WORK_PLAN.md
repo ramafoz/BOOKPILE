@@ -978,6 +978,11 @@ This entire section is a **production blocker**.
   restore. Account-invitation revocation applies the guard at its real entry
   point. Keep this criterion open until the remaining applicable A4 routes
   enforce it and pass acceptance through their actual entry points.
+  A subsequent Server change invalidates an earlier grant as soon as a new
+  reverification starts. The real incident reveal route regression checks that
+  a pending or failed replacement assertion cannot use the old grant and that
+  a fresh successful assertion permits one broker request. This is automated
+  evidence only; the wider A2 criterion and staging acceptance remain open.
 - [ ] For administrator enrolment/revocation, account suspension/reactivation
   and recovery-code regeneration, require an additional single-use confirmation
   sent to the separately configured operator email, expiring after ten minutes.
