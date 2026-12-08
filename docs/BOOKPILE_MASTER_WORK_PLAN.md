@@ -1394,6 +1394,18 @@ assignment stays in place for the remaining console rehearsals.
   CI run `48054188590` passed all six gates, including PostgreSQL and Caddy,
   and Codex review reported no findings on `11ac616`. These merges did not
   deploy to staging or production and do not close the broader A5 criteria.
+  The [account action route matrix](../server/tests/test_admin_access.py) adds
+  synthetic HTTP coverage for confirmation requests (suspend/reactivate),
+  applying suspend/reactivate/session revocation and invitation revocation.
+  It exercises signed-out, ordinary, Owner, Viewer, normal-session-only,
+  revoked and valid administrators, both admin-session expiry boundaries,
+  normal-session binding, origin, both CSRF controls and missing step-up.
+  Confirmation requests correctly remain available without step-up; protected
+  actions require it. Valid requests exercise the routes with synthetic mail
+  and substitute only the PostgreSQL action functions. The existing PostgreSQL
+  integration test exercises actual actions, confirmation expiry/reuse, audit
+  failure and rollback. This is automated API evidence, not a browser rehearsal;
+  the broader all-route and other A5 criteria remain open.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.

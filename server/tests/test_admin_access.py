@@ -2,7 +2,7 @@ from base64 import urlsafe_b64encode
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import cbor2
 from cryptography.hazmat.primitives import hashes
@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import delete, select
 
 from bookpile_server.api.admin_page import PAGE_COOKIE
-from bookpile_server.api.dependencies import get_private_object_storage
+from bookpile_server.api.dependencies import get_email_sender, get_private_object_storage
 from bookpile_server.api.routes import admin_access, admin_security_cases
 from bookpile_server import console_evidence
 from bookpile_server.api.routes.admin_account_actions import get_confirmation_sender
@@ -729,6 +729,103 @@ def test_account_actions_check_platform_session_and_origin(operator, session, op
     session.execute(delete(PlatformRole).where(PlatformRole.user_id == user_id))
     session.commit()
     assert browser.post(path, headers=headers, json=payload).status_code == 403
+
+
+@pytest.mark.parametrize("operation, action", [
+    ("request-state-confirmation", "suspend"), ("request-state-confirmation", "reactivate"),
+    ("apply-action", "suspend"), ("apply-action", "reactivate"),
+    ("apply-action", "revoke_sessions"), ("revoke", None),
+])
+@pytest.mark.parametrize("state, expected", [
+    ("signed_out", 401), ("ordinary", 403), ("owner", 403), ("viewer", 403),
+    ("normal_only", 401), ("revoked", 403), ("idle_expiry", 401),
+    ("absolute_expiry", 401), ("other_session", 401), ("bad_origin", 403),
+    ("normal_csrf", 403), ("admin_csrf", 403), ("no_step_up", 403), ("valid", None),
+])
+def test_account_action_authorization_matrix(operator, session, monkeypatch, email_sender, operation, action, state, expected):
+    """Use real guards and routes; PostgreSQL transactional writes are tested separately."""
+    browser, user_id, library_id, _ = operator
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_OPERATOR_EMAIL", "operator-mailbox@example.com")
+    monkeypatch.setenv("BOOKPILE_SERVER_ACCOUNT_REVIEW_EMAIL", "review@example.com")
+    get_settings.cache_clear()
+    browser.app.dependency_overrides[get_confirmation_sender] = lambda: email_sender
+    browser.app.dependency_overrides[get_email_sender] = lambda: email_sender
+    target = User(username="synthetic_target", email="target@example.test", password_hash="unused",
+                  state="suspended" if action == "reactivate" else "active", email_verified_at=datetime.now(UTC))
+    session.add(target)
+    session.commit()
+    account_path = "/api/v1/admin/accounts"
+    path = ("/api/v1/admin/account-invitations/revoke" if operation == "revoke"
+            else f"{account_path}/{operation}")
+    payload = ({"invitation_id": str(uuid4())} if operation == "revoke" else
+               {"account_id": str(target.id), "action": action, "reason": "account-security"})
+    normal_cookie = get_settings().session_cookie_name
+    headers = {}
+    if state == "signed_out":
+        browser.cookies.delete(normal_cookie)
+    elif state in {"ordinary", "viewer"}:
+        membership = session.query(LibraryMembership).filter_by(user_id=user_id, library_id=library_id).one()
+        if state == "ordinary":
+            session.delete(membership)
+        else:
+            membership.role, membership.viewer_scope = "VIEWER", "CATALOG_ONLY"
+        session.commit()
+    elif state != "owner":
+        access = prepare(session, user_id)
+        if state != "normal_only":
+            key = Authenticator()
+            headers = open_session(browser, key)
+            if operation != "request-state-confirmation" and state != "no_step_up":
+                proof = step_up_proof(browser, headers, key)
+                assert browser.post(f"{PREFIX}/step-up/verify", headers=headers, json=proof).status_code == 200
+            if state == "revoked":
+                session.execute(delete(PlatformRole).where(PlatformRole.user_id == user_id))
+                session.commit()
+            elif state in {"idle_expiry", "absolute_expiry"}:
+                session.refresh(access)
+                if state == "absolute_expiry":
+                    access.last_active_at = admin_access.utc_value(access.absolute_expires_at) - timedelta(minutes=1)
+                    session.commit()
+                freeze_admin_clock(monkeypatch, admin_access.session_deadline(access))
+            elif state == "other_session":
+                browser.cookies.set(normal_cookie, "alternate")
+            elif state == "bad_origin":
+                headers["Origin"] = "https://other.example"
+            elif state == "normal_csrf":
+                headers["X-CSRF-Token"] = "wrong"
+            elif state == "admin_csrf":
+                headers["X-Admin-CSRF-Token"] = "wrong"
+
+    # Confirmation requests do not require step-up; prove successful access.
+    if operation == "request-state-confirmation" and state == "no_step_up":
+        expected = None
+    if expected is None and operation == "apply-action" and action != "revoke_sessions":
+        confirmation = browser.post(f"{account_path}/request-state-confirmation", headers=headers, json=payload)
+        assert confirmation.status_code == 200
+        payload["confirmation"] = email_sender.emails[-1].text.split(
+            "Single-use code (valid for ten minutes): ")[1].splitlines()[0]
+    original_scalar = session.scalar
+    calls = []
+
+    def scalar(statement, *args, **kwargs):
+        sql = str(statement)
+        if "platform_actions.apply_account_action" in sql or "platform_actions.revoke_account_invitation" in sql:
+            calls.append(args[0])
+            return "revoked" if operation == "revoke" else "applied"
+        return original_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "scalar", scalar)
+    response = browser.post(path, headers=headers, json=payload)
+    assert response.status_code == (expected if expected is not None else (200 if operation == "request-state-confirmation" else 204))
+    if expected is not None:
+        assert not calls and not email_sender.emails
+    else:
+        assert response.headers["Cache-Control"] == "no-store"
+        assert len(calls) == (0 if operation == "request-state-confirmation" else 1)
+        if calls:
+            assert calls[0]["operator"] == user_id
+            assert calls[0]["account" if operation == "apply-action" else "invitation"] == (
+                target.id if operation == "apply-action" else UUID(payload["invitation_id"]))
 
 
 def test_new_account_confirmation_reference_matches_email_and_replaces_the_old_code(
