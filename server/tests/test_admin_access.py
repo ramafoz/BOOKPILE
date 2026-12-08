@@ -516,6 +516,141 @@ def freeze_admin_clock(monkeypatch, start):
     return Clock
 
 
+@pytest.mark.parametrize("route", ["session", "logout", "step-up/options", "step-up/verify"])
+@pytest.mark.parametrize("state, expected", [
+    ("signed_out", 401), ("ordinary", 403), ("owner", 403), ("viewer", 403),
+    ("normal_only", 401), ("revoked", 403), ("idle_expiry", 401),
+    ("absolute_expiry", 401), ("other_session", 401), ("bad_origin", 403),
+    ("normal_csrf", 403), ("admin_csrf", 403), ("valid", None),
+])
+def test_admin_session_routes_authorization_matrix(operator, session, monkeypatch, route, state, expected):
+    browser, user_id, library_id, _ = operator
+    normal_cookie = get_settings().session_cookie_name
+    headers, payload = {}, {}
+    access = None
+    if state == "signed_out":
+        browser.cookies.delete(normal_cookie)
+    elif state in {"ordinary", "viewer"}:
+        membership = session.query(LibraryMembership).filter_by(user_id=user_id, library_id=library_id).one()
+        if state == "ordinary":
+            session.delete(membership)
+        else:
+            membership.role, membership.viewer_scope = "VIEWER", "CATALOG_ONLY"
+        session.commit()
+    elif state != "owner":
+        access = prepare(session, user_id)
+        if state != "normal_only":
+            key = Authenticator()
+            headers = open_session(browser, key)
+            if route == "step-up/verify":
+                payload = step_up_proof(browser, headers, key)
+            if state == "revoked":
+                session.execute(delete(PlatformRole).where(PlatformRole.user_id == user_id))
+                session.commit()
+            elif state in {"idle_expiry", "absolute_expiry"}:
+                session.refresh(access)
+                if state == "absolute_expiry":
+                    access.last_active_at = admin_access.utc_value(access.absolute_expires_at) - timedelta(minutes=1)
+                    session.commit()
+                freeze_admin_clock(monkeypatch, admin_access.session_deadline(access))
+            elif state == "other_session":
+                browser.cookies.set(normal_cookie, "alternate")
+            elif state == "bad_origin":
+                headers["Origin"] = "https://other.example"
+            elif state == "normal_csrf":
+                headers["X-CSRF-Token"] = "wrong"
+            elif state == "admin_csrf":
+                headers["X-Admin-CSRF-Token"] = "wrong"
+
+    old_admin_cookie = browser.cookies.get(admin_access.ADMIN_COOKIE)
+    old_csrf_cookie = browser.cookies.get(admin_access.ADMIN_CSRF_COOKIE)
+    response = browser.post(f"{PREFIX}/{route}", headers=headers, json=payload)
+    assert response.status_code == (expected if expected is not None else (204 if route == "logout" else 200))
+    if expected is None:
+        assert response.headers["Cache-Control"] == "no-store"
+        if route == "logout":
+            browser.cookies.set(admin_access.ADMIN_COOKIE, old_admin_cookie)
+            browser.cookies.set(admin_access.ADMIN_CSRF_COOKIE, old_csrf_cookie)
+            assert browser.post(f"{PREFIX}/session", headers=headers).status_code == 401
+            assert browser.get("/api/v1/auth/me").status_code == 200
+        elif route == "step-up/options":
+            assert response.json()["ceremony"] == "authentication"
+        elif route == "step-up/verify":
+            assert "expires_at" in response.json()
+        else:
+            assert "absolute_expires_at" in response.json()
+
+
+@pytest.mark.parametrize("route", ["options", "verify"])
+@pytest.mark.parametrize("state, expected", [
+    ("signed_out", 401), ("ordinary", 403), ("owner", 403), ("viewer", 403),
+    ("revoked", 403), ("bad_origin", 403), ("normal_csrf", 403), ("valid", 200),
+])
+def test_admin_sign_in_routes_authorization_matrix(operator, session, route, state, expected):
+    browser, user_id, library_id, _ = operator
+    headers, payload = {}, {}
+    if state == "signed_out":
+        browser.cookies.delete(get_settings().session_cookie_name)
+    elif state in {"ordinary", "viewer"}:
+        membership = session.query(LibraryMembership).filter_by(user_id=user_id, library_id=library_id).one()
+        if state == "ordinary":
+            session.delete(membership)
+        else:
+            membership.role, membership.viewer_scope = "VIEWER", "CATALOG_ONLY"
+        session.commit()
+    elif state != "owner":
+        prepare(session, user_id)
+        if route == "verify":
+            payload = {**Authenticator().proof(options(browser)), "confirmation": CODE}
+        if state == "revoked":
+            session.execute(delete(PlatformRole).where(PlatformRole.user_id == user_id))
+            session.commit()
+        elif state == "bad_origin":
+            headers["Origin"] = "https://other.example"
+        elif state == "normal_csrf":
+            headers["X-CSRF-Token"] = "wrong"
+    response = browser.post(f"{PREFIX}/{route}", headers=headers, json=payload)
+    assert response.status_code == expected
+    if state == "valid":
+        assert response.headers["Cache-Control"] == "no-store"
+        if route == "verify":
+            assert response.json() == {"registered": True}
+        else:
+            assert response.json()["ceremony"] == "registration"
+
+
+@pytest.mark.parametrize("route", ["options", "verify"])
+@pytest.mark.parametrize("state, expected", [
+    ("valid", 200), ("revoked", 403), ("bad_origin", 403),
+    ("normal_csrf", 403), ("other_session", 403),
+])
+def test_registered_admin_sign_in_authorization(operator, session, route, state, expected):
+    browser, user_id, *_ = operator
+    prepare(session, user_id)
+    key = Authenticator()
+    open_session(browser, key)
+    headers, payload = {}, {}
+    if route == "verify":
+        payload = key.proof(options(browser))
+    if state == "revoked":
+        session.execute(delete(PlatformRole).where(PlatformRole.user_id == user_id))
+        session.commit()
+    elif state == "bad_origin":
+        headers["Origin"] = "https://other.example"
+    elif state == "normal_csrf":
+        headers["X-CSRF-Token"] = "wrong"
+    elif state == "other_session":
+        browser.cookies.set(get_settings().session_cookie_name, "alternate")
+        if route == "options":
+            expected = 200  # A new challenge belongs to the current ordinary session.
+    response = browser.post(f"{PREFIX}/{route}", headers=headers, json=payload)
+    assert response.status_code == expected
+    if expected == 200:
+        assert response.headers["Cache-Control"] == "no-store"
+        assert response.json()["registered" if route == "verify" else "ceremony"] == (
+            False if route == "verify" else "authentication")
+
+
 def test_step_up_requires_its_own_assertion_and_expires_at_five_minutes(operator, session, monkeypatch):
     browser, user_id, *_ = operator
     access = prepare(session, user_id)

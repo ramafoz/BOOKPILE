@@ -1406,6 +1406,19 @@ assignment stays in place for the remaining console rehearsals.
   integration test exercises actual actions, confirmation expiry/reuse, audit
   failure and rollback. This is automated API evidence, not a browser rehearsal;
   the broader all-route and other A5 criteria remain open.
+  The same suite adds HTTP matrices for registration/sign-in options and
+  verification, administrative session and logout, and both step-up routes.
+  They cover signed-out, ordinary, Owner, Viewer, revoked and eligible accounts,
+  origin and ordinary CSRF; the session-bound routes additionally cover an
+  ordinary session alone, both admin expiry boundaries, a different ordinary
+  session and admin CSRF. Successful verification uses a signed synthetic
+  passkey, including a registered credential; logout is followed by replay of
+  the old admin cookies, rejection and confirmation that the ordinary session
+  survives. Existing tests separately exercise replay,
+  challenge expiry, origin/RP validation and user verification. These are
+  automated Server API checks, not browser or staging acceptance. The full A5
+  criterion remains open until the route inventory and remaining evidence are
+  reconciled.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.
