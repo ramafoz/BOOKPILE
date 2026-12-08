@@ -310,8 +310,9 @@ AdminStepUp = Annotated[PlatformAdminAccess, Depends(require_admin_step_up)]
 def start_step_up(access: AdminSession, session: SessionDependency) -> dict:
     challenge = token_bytes(32)
     result = authentication_options(access, challenge)
-    if access.step_up_session_hash != access.session_hash:
-        clear_step_up(access)
+    # A new prompt supersedes any previous authorization, even in the same
+    # session. Cancelling or failing this prompt must not retain an older grant.
+    clear_step_up(access)
     # The admin token binds this state to the ordinary session in the same row.
     access.step_up_session_hash = access.session_hash
     access.step_up_challenge = challenge
