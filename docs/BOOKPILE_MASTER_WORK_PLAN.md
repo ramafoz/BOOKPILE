@@ -1412,8 +1412,9 @@ assignment stays in place for the remaining console rehearsals.
   origin and ordinary CSRF; the session-bound routes additionally cover an
   ordinary session alone, both admin expiry boundaries, a different ordinary
   session and admin CSRF. Successful verification uses a signed synthetic
-  passkey; logout is followed by rejection of the admin session and confirmation
-  that the ordinary session survives. Existing tests separately exercise replay,
+  passkey, including a registered credential; logout is followed by replay of
+  the old admin cookies, rejection and confirmation that the ordinary session
+  survives. Existing tests separately exercise replay,
   challenge expiry, origin/RP validation and user verification. These are
   automated Server API checks, not browser or staging acceptance. The full A5
   criterion remains open until the route inventory and remaining evidence are
