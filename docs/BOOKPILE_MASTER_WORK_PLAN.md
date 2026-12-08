@@ -1,6 +1,6 @@
 # BOOKPILE master work plan
 
-Status date: 2026-11-25
+Status date: 2026-12-08
 
 This is the single authoritative source for BOOKPILE delivery status, remaining
 work and release gates. A task is complete only when its checkbox is marked and
@@ -1387,9 +1387,13 @@ assignment stays in place for the remaining console rehearsals.
   This first A5 increment does not close the all-route criterion, remaining
   authentication/recovery criteria or wider browser/accessibility acceptance.
   The temporary staging assignment remains in place for pending panel rehearsals.
-  PR #206 was still open and unmerged when checked on 2026-12-08; its D3-L
-  staging closeout is not incorporated into this branch's `main` baseline
-  (`d06987e`). This increment does not change D3-L/A4 closure state.
+  PR #206 merged as `f86c540` on 2026-12-08, incorporating the D3-L/A4 staging
+  closeout; PR #207 then merged as `5517eaa`, incorporating this A5 matrix.
+  The latter passed 130 targeted tests and the local Server suite (657 passed,
+  four skipped because disposable PostgreSQL/Caddy were not configured).
+  CI run `48054188590` passed all six gates, including PostgreSQL and Caddy,
+  and Codex review reported no findings on `11ac616`. These merges did not
+  deploy to staging or production and do not close the broader A5 criteria.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.
@@ -1794,20 +1798,99 @@ implementation task in this section.
 
 ## 14. Execution order
 
-This ordering does not duplicate task status; completion is recorded only in
-the sections above.
+The following implementation phases order the existing Server gates; they do
+not create a second checklist or renumber the historical product phases 1-8
+and Phase 9G. Completion remains recorded only in sections 4-12. Local work
+and the product extensions in section 13 remain outside the Server beta gate.
 
-1. **Evidence and edge:** complete D3-L, then D5, D6 and the full D7 harness;
-   D4-G, D4-M, D4-S and D4-O are accepted and active in staging.
-2. **Authorization:** execute Owner/Viewer A1-A10 while defensive edge evidence
-   accumulates; authorization defects pre-empt all feature work.
-3. **Administration:** implement the `SYSTEM_ADMIN` domain, strong
-   authentication, immutable audit and restricted console.
-4. **Production platform:** reproduce the production host, implement immutable
-   image promotion and prove environment/data separation.
-5. **Readiness:** complete capacity, dependencies, policies/legal text and final
-   cross-browser/accessibility acceptance.
-7. **Opening:** complete Phase 9G and record explicit `GO` or `NO-GO`.
+As of 2026-12-08, `main` at `5517eaa` contains the accepted defensive programme,
+the completed Owner/Viewer audit, A1/A3 foundations, D3-L/A4 incident acceptance
+and the first A5 incident-route matrix. The console is functionally advanced,
+but A2, A4's prohibited-capability check and A5 still have open criteria.
+The production platform and release-readiness gates below remain open. Merged
+code is not evidence of deployment: the last recorded panel staging revision
+is `d06987e`, and its temporary assignment remains for pending rehearsals.
+
+### Implementation phase 1 — Complete the console route matrix
+
+Continue [A5](#a5--console-acceptance) with small route-family PRs. The next PR
+should cover `/admin/accounts/request-state-confirmation` and
+`/admin/accounts/apply-action` for suspension, reactivation and session
+revocation, plus `/admin/account-invitations/revoke`. Existing tests exercise
+role/session/origin/CSRF checks, but do not yet provide the complete actor and
+expiry matrix at those entry points. Reuse existing WebAuthn and PostgreSQL
+atomic-audit tests; distinguish HTTP authorization evidence from database and
+host guarantees. Include valid outcomes, both session expiry boundaries,
+ordinary-session binding and action-specific confirmation/replay failures
+where coverage is missing. Use only synthetic records and disposable `_test`
+databases.
+
+Then reconcile every registered admin route, including authentication and
+logout, against the existing tests. Close A5's all-route criterion only when
+each route has the required evidence. Preserve the accepted incident matrix;
+do not repeat its implementation or add redesign/date-format work to these PRs.
+
+### Implementation phase 2 — Finish strong authentication and recovery
+
+Complete the open [A2](#a2--strong-authentication) obligations in separate,
+reviewable changes: one-time hashed recovery codes and offline custody,
+recovery-use revocation/audit/alerting, destructive-action step-up coverage,
+the remaining operator-email confirmation cases, and recovery/step-up rate
+limits and alerts. Existing account-action confirmation and passkey code must
+be extended only where evidence shows a gap. Cover expiry, reuse, concurrent
+consumption and audit failure with the affected route/PostgreSQL gates before
+claiming closure. Recovery is a dedicated security change, not part of the
+phase 1 authorization-only PR.
+
+### Implementation phase 3 — Accept and close the administrative console
+
+Complete [A4](#a4--allowed-console-capabilities)'s prohibited-capability review
+and the remaining A5 keyboard, screen-reader, mobile and browser journeys.
+Rehearse enrolment, normal operation, emergency revocation and audit
+verification in staging using the runbook. Revisit the unresolved reactivation
+`409` observations recorded in section 11; do not infer their cause from the
+later successful attempt. Keep automatic test results separate from browser
+and installed-host evidence. Retain the temporary staging assignment until
+the panel rehearsals finish, then perform the explicitly authorized runbook
+closeout. Exit requires the remaining section 6 criteria, not merely green CI.
+
+### Implementation phase 4 — Build the production delivery path
+
+Implement [I2-I4](#i2--reproducible-production-host): reproducible host setup,
+independent production services and credentials, immutable scanned images with
+SBOM and release manifest, promotion of the exact accepted staging digests,
+preflight/backup/migration/health checks and application rollback. Include
+guarded Docker housekeeping and its rehearsal. Prove releases preserve
+production data and that portable-ZIP import remains a separate authorized
+user operation. Host changes, deployments, recovery and destructive cleanup
+require explicit operator authorization; this plan grants none. Complete the
+documented synthetic-data cleanup before opening production, not by cloning
+staging or erasing data as a side effect of deployment.
+
+### Implementation phase 5 — Produce release-readiness evidence
+
+Complete sections [8](#8-capacity-and-reliability-evidence),
+[9](#9-security-maintenance-and-dependencies) and
+[10](#10-policies-legal-text-and-user-documentation): measure the 50-account,
+10-concurrent-user, 25,000-book and 5,000-image envelope, backup/restore targets,
+alerts and costs; review dependencies and scan the exact release; publish
+behaviour-matched policies, privacy/terms, support and required acknowledgements.
+Dependency maintenance and document preparation can proceed alongside earlier
+phases, but do not substitute for measurements on the release candidate or
+the required policy review. No current alert count or capacity result is
+assumed without evidence.
+
+### Implementation phase 6 — Final acceptance and private-beta opening
+
+Complete [section 11](#11-final-acceptance)'s end-to-end account, library,
+portability and concurrent-user journeys, effective expiry checks, ten-language
+regression, desktop/mobile browser and accessibility matrix, home-screen
+installation/update checks, monitoring and recovery rehearsals. Then execute
+[Phase 9G](#12-phase-9g-and-private-beta-opening): reconcile documentation,
+verify every section 4-12 gate, record the exact release and rollback evidence,
+prove absence of synthetic production data, rehearse first-admin bootstrap and
+record the explicit signed `GO`/`NO-GO`. Only `GO` permits the first real
+invitation. Post-beta product additions remain in section 13.
 
 ## 15. Legacy-roadmap disposition
 
