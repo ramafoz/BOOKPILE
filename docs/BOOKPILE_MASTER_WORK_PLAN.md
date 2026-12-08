@@ -121,13 +121,14 @@ otherwise.
   installed A3 recorder. The bounded list omitted client addresses and the
   reveal selected exactly one retained event by its keyed opaque identifier;
   attempted and succeeded rows were committed before disclosure.
-- [ ] Test the A4 console's mediated reveal of one retained client-IP field from
+- [x] Test the A4 console's mediated reveal of one retained client-IP field from
   one normalized security event. It must require operator, reason, incident,
   timestamp and result in the immutable audit, and permit no raw-log access,
   bulk IP listing, arbitrary search or export.
 
-Evidence: committed retention table and runbook; staging rotation transcript;
-redaction tests; one audited raw-evidence access rehearsal.
+Evidence: retention policy and runbook, staging rotation, redaction tests,
+and staging rehearsals for both the host command and the
+[mediated console path](#staging-security-incident-rehearsal).
 
 Host-foundation evidence: `test_raw_evidence_access.py` proves audit-before-read,
 audit-before-disclosure, exact single-event reveal, IP-free normalized listing,
@@ -138,8 +139,7 @@ root-only HMAC key on 2026-11-24. A one-event retained window returned an
 IP-free normalized list, then revealed exactly that event without copying the
 address into the acceptance transcript. The immutable chain advanced from
 sequence 3 to 7 and verified all seven rows; an aggregate privacy query found
-zero forbidden field names. The host half is accepted. D3-L remains open only
-for the A4 mediated console path.
+zero forbidden field names.
 
 Retention-table evidence: commit `62a68f9` adds the binding field, purpose,
 duration, deletion, role and legal-policy matrix. Staging revision
@@ -160,8 +160,7 @@ open until corrective revision
 through journald with route templates, keyed 16-hex client pseudonyms and no
 raw address, query, header, body or private catalogue content. The final deep
 check reconciled 440 expected and stored private objects with zero missing,
-mismatched or orphaned objects. The remaining raw-evidence checkbox stays open:
-its console half depends on A4 and cannot be accepted by host evidence alone.
+mismatched or orphaned objects.
 
 ### D4-G — General API IP ceiling
 
@@ -1139,13 +1138,14 @@ rollback restores the forward configuration.
   confirmed the query works under `bookpile_runtime`. The
   [staging operational-health rehearsal](#staging-operational-health-rehearsal)
   confirmed host publication and display of all five sections.
-- [ ] Display filtered security cases and normalized events with time, event
+- [x] Display filtered security cases and normalized events with time, event
   class, outcome, pseudonymous client correlation and deployment revision.
   The Server implementation opens and closes bounded D6 cases with an A3
   record, filters open and closed cases and associates reviewed opaque event
   identifiers with their case. The API obtains the IP-free projection from
-  the dedicated host socket. The staging browser rehearsal is pending.
-- [ ] Permit audited reveal of one retained client-IP field from one normalized
+  the dedicated host socket. The [staging rehearsal](#staging-security-incident-rehearsal)
+  verified open/closed state and the minimized event fields on mobile.
+- [x] Permit audited reveal of one retained client-IP field from one normalized
   security event only for an explicitly opened incident and after current
   WebAuthn step-up. The endpoint accepts the incident ID and event ID, not an IP
   search, and provides no bulk listing, export or access to the underlying raw
@@ -1160,8 +1160,8 @@ rollback restores the forward configuration.
   passkey, synthetic D6 data and a simulated A3 recorder. It verified the
   normalized list, selection of a reason, display and dismissal of one
   address, denial when the recorder rejected the result, and removal of the
-  panel on admin logout. D3-L and the staging rehearsal remain open until
-  the isolated synthetic case has been verified on the installed host.
+  panel on admin logout. The [staging rehearsal](#staging-security-incident-rehearsal)
+  verified the path with the installed host reader and A3 recorder.
   On 2026-12-07 staging readiness confirmed revision
   `54a4ad4625ba21bae47ffdd154070c3e485d9aa4`. The socket initially failed with
   `216/GROUP` because the host could not resolve the API container's group
@@ -1169,6 +1169,34 @@ rollback restores the forward configuration.
   successfully started the socket. This covers host startup only.
 - [ ] Provide no shell, Docker control, SQL console, secret viewer, raw-log
   browser, email body/token access, impersonation or private-library browsing.
+
+#### Staging security incident rehearsal
+
+On 2026-12-07 at revision `54a4ad4625ba21bae47ffdd154070c3e485d9aa4`, the
+operator opened a disposable incident on mobile. The bounded host listing
+identified the synthetic request generated locally by the staging VPS. Its
+pseudonymous correlation matched one event in the panel. The normalized list
+showed event time, class, outcome, correlation and revision without an address.
+
+After correcting the staging reveal setting, the operator confirmed that
+cancelling the passkey prompt disclosed nothing and that successful
+reverification revealed one address for the selected event. The operator hid
+the result, closed the incident, checked that the closed case offered no
+reveal control, and ended the administrative session. For the synthetic
+event, the scoped A3 query returned two attempts, two successes and zero
+failures, with the first attempt preceding the first success. The installed
+verifier reported `Result=success` and `ExecMainStatus=0`. Denial when the
+recorder rejects an audit write was exercised separately with a simulated
+recorder in local tests.
+
+Later on 2026-12-07, the guarded deployment of
+`d06987ed53ca8b71927755ac55718bfc1e80bee0` completed with a verified
+pre-deployment backup. Public readiness confirmed that revision and deep
+reconciliation found all 433 expected objects, with zero missing,
+mismatched or orphaned objects. On mobile in Galician, the operator accepted
+the five peer sections and the separate incident and invitation controls.
+This closes D3-L and the incident review and single-IP capabilities in A4.
+The broader A5 acceptance remains open.
 
 #### Staging invitation revocation rehearsal
 
@@ -1346,7 +1374,11 @@ assignment stays in place for the remaining console rehearsals.
   at admin logout. In a separate staging mobile session on 2026-12-07 at
   revision `54a4ad4625ba21bae47ffdd154070c3e485d9aa4`, the browser listed
   minimized events and the operator matched the synthetic event through the
-  bounded host listing. The reveal control did not appear in that session.
+  bounded host listing. The initial session lacked the reveal control because
+  the API setting was disabled. The later
+  [staging rehearsal](#staging-security-incident-rehearsal) covers the successful
+  mobile reveal and the updated panel layout. Wider keyboard, screen-reader
+  and browser coverage remains open.
   On 2026-11-27, an automated local Chrome rehearsal of revision `956655a`
   used a virtual passkey and a disposable PostgreSQL `_test` database. It
   verified creation and clipboard copy, a prefilled registration form with the
