@@ -783,9 +783,10 @@ def test_step_up_respects_admin_idle_and_absolute_deadlines(operator, session, m
     assert result.status_code == 200
     assert datetime.fromisoformat(result.json()["expires_at"]) == deadline
     assert admin_access.utc_value(access.last_active_at) == last_active_at
-    pending = step_up_proof(browser, headers, key)
     protected = f"{PREFIX}/test-protected-action"
     assert browser.post(protected, headers=headers).status_code == 204
+    pending = step_up_proof(browser, headers, key)
+    assert browser.post(protected, headers=headers).status_code == 403
     clock.current = deadline
     assert browser.post(protected, headers=headers).status_code == 401
     assert browser.post(verify, headers=headers, json=pending).status_code == 401
