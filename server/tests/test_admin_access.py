@@ -1125,6 +1125,36 @@ def test_admin_health_returns_only_aggregate_results_and_does_not_extend_session
     assert access.last_active_at == last_active
 
 
+def test_admin_api_route_inventory_has_authorization_evidence():
+    # Keep the inventory tied to actual registered endpoints, not source-file
+    # guesses. Adding an admin endpoint requires an explicit evidence mapping.
+    routes = {
+        "/api/v1/admin/access/options": test_admin_sign_in_routes_authorization_matrix,
+        "/api/v1/admin/access/verify": test_admin_sign_in_routes_authorization_matrix,
+        "/api/v1/admin/access/step-up/options": test_admin_session_routes_authorization_matrix,
+        "/api/v1/admin/access/step-up/verify": test_admin_session_routes_authorization_matrix,
+        "/api/v1/admin/access/session": test_admin_session_routes_authorization_matrix,
+        "/api/v1/admin/access/logout": test_admin_session_routes_authorization_matrix,
+        "/api/v1/admin/access/health": test_read_only_queries_enforce_admin_session,
+        "/api/v1/admin/accounts/list": test_read_only_queries_enforce_admin_session,
+        "/api/v1/admin/accounts/detail": test_read_only_queries_enforce_admin_session,
+        "/api/v1/admin/accounts/storage-capacity": test_read_only_queries_enforce_admin_session,
+        "/api/v1/admin/accounts/request-state-confirmation": test_account_action_authorization_matrix,
+        "/api/v1/admin/accounts/apply-action": test_account_action_authorization_matrix,
+        "/api/v1/admin/account-invitations/create": test_account_invitation_creation_rejects_unauthorized_requests,
+        "/api/v1/admin/account-invitations/revoke": test_account_action_authorization_matrix,
+        "/api/v1/admin/security-cases/query": test_security_case_route_authorization_matrix,
+        "/api/v1/admin/security-cases/open": test_security_case_route_authorization_matrix,
+        "/api/v1/admin/security-cases/close": test_security_case_route_authorization_matrix,
+        "/api/v1/admin/security-cases/events": test_security_case_route_authorization_matrix,
+        "/api/v1/admin/security-cases/reveal": test_security_case_route_authorization_matrix,
+    }
+    registered = {route.path for route in create_app().routes if route.path.startswith("/api/v1/admin/")}
+    assert registered == set(routes)
+    assert all(callable(test) for test in routes.values())
+    assert all("POST" in route.methods for route in create_app().routes if route.path in registered)
+
+
 def test_account_directory_paginates_and_returns_only_account_facts(operator, session):
     browser, user_id, library_id, inactive_library_id = operator
     now = datetime.now(UTC).replace(microsecond=0)

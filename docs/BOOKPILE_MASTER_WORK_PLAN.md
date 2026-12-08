@@ -1424,6 +1424,14 @@ assignment stays in place for the remaining console rehearsals.
   automated Server API checks, not browser or staging acceptance. The full A5
   criterion remains open until the route inventory and remaining evidence are
   reconciled.
+  The registered Server API currently has 19 `/api/v1/admin/` routes. The
+  [route inventory regression](../server/tests/test_admin_access.py) maps each
+  registered path to its existing authorization test family and fails if the
+  registered set changes without updating the mapping. This inventory does not
+  itself prove every parameter or acceptance criterion; the page eligibility
+  endpoint and Caddy navigation are covered separately by
+  [admin page tests](../server/tests/test_admin_page.py). Review the mapping and
+  outstanding evidence before closing the all-route criterion.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.
@@ -1848,22 +1856,15 @@ is `d06987e`, and its temporary assignment remains for pending rehearsals.
 
 ### Implementation phase 1 — Complete the console route matrix
 
-Continue [A5](#a5--console-acceptance) with small route-family PRs. The next PR
-should cover `/admin/accounts/request-state-confirmation` and
-`/admin/accounts/apply-action` for suspension, reactivation and session
-revocation, plus `/admin/account-invitations/revoke`. Existing tests exercise
-role/session/origin/CSRF checks, but do not yet provide the complete actor and
-expiry matrix at those entry points. Reuse existing WebAuthn and PostgreSQL
-atomic-audit tests; distinguish HTTP authorization evidence from database and
-host guarantees. Include valid outcomes, both session expiry boundaries,
-ordinary-session binding and action-specific confirmation/replay failures
-where coverage is missing. Use only synthetic records and disposable `_test`
-databases.
-
-Then reconcile every registered admin route, including authentication and
-logout, against the existing tests. Close A5's all-route criterion only when
-each route has the required evidence. Preserve the accepted incident matrix;
-do not repeat its implementation or add redesign/date-format work to these PRs.
+Reconcile the registered admin routes, including authentication and logout,
+against the existing route-family tests described in
+[A5](#a5--console-acceptance). The account-action and authentication matrices
+have been added since this phase was written. Review the route inventory and
+its mapping, including the page eligibility boundary, before deciding whether
+the all-route criterion has sufficient evidence. Reuse the PostgreSQL atomic
+audit tests and distinguish HTTP authorization evidence from database and host
+guarantees. Use synthetic records and disposable `_test` databases. Preserve
+the accepted incident matrix and keep redesign/date-format work separate.
 
 ### Implementation phase 2 — Finish strong authentication and recovery
 
