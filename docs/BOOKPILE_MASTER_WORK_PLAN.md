@@ -1679,11 +1679,16 @@ This section is a **production blocker**.
   references.
 - [ ] Confirm production contains no synthetic users, invitations, libraries,
   books, sessions, jobs or objects.
-- [ ] Document and rehearse the host-side account creation procedure for the
-  first production administrator. After the host procedure creates the active,
-  verified account, use the approved offline procedure to assign `SYSTEM_ADMIN`
-  explicitly and enrol the production passkey. Verify the audit record and
-  administrative access before `GO`.
+- [ ] Implement, document and rehearse the SSH host-side creation procedure for
+  `ramafoz`, the first production administrator, using synthetic accounts in a
+  disposable environment for rehearsal. The existing `platform-admin` command
+  assigns roles to an existing account; it does not create one. After the
+  authorized production procedure creates the active, verified `ramafoz`
+  account, use the approved offline procedure to assign `SYSTEM_ADMIN` explicitly
+  and enrol the production passkey. Verify the audit record and administrative
+  access before `GO`. The platform role grants no library membership or private
+  library access. Account creation and host changes require explicit production
+  authorization; this plan does not authorize them.
 - [ ] Record an explicit signed go/no-go decision. Only `GO` authorizes creation
   of the first real invitation.
 
@@ -1888,8 +1893,10 @@ regression, desktop/mobile browser and accessibility matrix, home-screen
 installation/update checks, monitoring and recovery rehearsals. Then execute
 [Phase 9G](#12-phase-9g-and-private-beta-opening): reconcile documentation,
 verify every section 4-12 gate, record the exact release and rollback evidence,
-prove absence of synthetic production data, rehearse first-admin bootstrap and
-record the explicit signed `GO`/`NO-GO`. Only `GO` permits the first real
+prove absence of synthetic production data, rehearse the SSH account-creation
+procedure with synthetic data, create the first production administrator
+`ramafoz` through the separately authorized host procedure, assign the platform
+role and enrol its passkey, and record the explicit signed `GO`/`NO-GO`. Only `GO` permits the first real
 invitation. Post-beta product additions remain in section 13.
 
 ## 15. Legacy-roadmap disposition
