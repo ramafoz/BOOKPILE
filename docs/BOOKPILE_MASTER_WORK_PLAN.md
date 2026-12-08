@@ -1363,6 +1363,33 @@ assignment stays in place for the remaining console rehearsals.
   origin and both CSRF checks. It verified that the query does not renew
   the administrative session and reports unavailable dependencies without
   exception details.
+  On 2026-12-08, the same route suite added a 75-case authorization matrix
+  for the five incident endpoints used by `/admin-access`: query, open,
+  close, events and reveal. It exercises the real HTTP routes and guards
+  with synthetic accounts, incidents and event identifiers: signed out,
+  ordinary account, Owner, Viewer, assigned administrator with only an
+  ordinary session, revoked administrator, valid administrator, idle and
+  absolute expiry, a different ordinary session, foreign origin, and missing
+  or incorrect ordinary/admin CSRF headers. Denied requests do not reach
+  the case-write or host-evidence adapters; valid requests reach the expected
+  adapter and return non-cacheable responses.
+  This is automated Server API evidence, not a browser or staging rehearsal.
+  The matrix uses the existing in-memory database fixture and substitutes
+  only the PostgreSQL case-write adapter and host evidence calls. The
+  existing [PostgreSQL lifecycle test](../server/tests/test_postgresql_integration.py)
+  remains responsible for real case writes and atomic audit under the runtime
+  role. The existing reveal route regression covers fresh passkey step-up,
+  five-minute expiry, assertion/authorization reuse, incident/event binding,
+  and denial on evidence-service failure; the
+  [host reader tests](../server/tests/test_raw_evidence_access.py) separately
+  verify denial at either audit write before disclosure. These checks are
+  reused rather than duplicated in the matrix.
+  This first A5 increment does not close the all-route criterion, remaining
+  authentication/recovery criteria or wider browser/accessibility acceptance.
+  The temporary staging assignment remains in place for pending panel rehearsals.
+  PR #206 was still open and unmerged when checked on 2026-12-08; its D3-L
+  staging closeout is not incorporated into this branch's `main` baseline
+  (`d06987e`). This increment does not change D3-L/A4 closure state.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.

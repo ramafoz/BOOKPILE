@@ -14,7 +14,7 @@ from sqlalchemy import delete, select
 
 from bookpile_server.api.admin_page import PAGE_COOKIE
 from bookpile_server.api.dependencies import get_private_object_storage
-from bookpile_server.api.routes import admin_access
+from bookpile_server.api.routes import admin_access, admin_security_cases
 from bookpile_server import console_evidence
 from bookpile_server.api.routes.admin_account_actions import get_confirmation_sender
 from bookpile_server.config import get_settings
@@ -155,6 +155,124 @@ def synthetic_case(session, *, closed=False):
     session.add(case)
     session.commit()
     return case
+
+
+@pytest.mark.parametrize("operation", ["query", "open", "close", "events", "reveal"])
+@pytest.mark.parametrize("state, expected", [
+    ("signed_out", 401), ("ordinary", 403), ("owner", 403), ("viewer", 403),
+    ("normal_session_only", 401), ("revoked", 403),
+    ("idle_expiry", 401), ("absolute_expiry", 401),
+    ("other_normal_session", 401), ("bad_origin", 403),
+    ("missing_normal_csrf", 403), ("wrong_normal_csrf", 403),
+    ("missing_admin_csrf", 403), ("wrong_admin_csrf", 403), ("valid", None),
+])
+def test_security_case_route_authorization_matrix(operator, session, monkeypatch, operation, state, expected):
+    """Exercise real routes/guards; isolate only PostgreSQL writes and the host socket.
+
+    SQL lifecycle/audit and host audit ordering have dedicated integration tests.
+    Each denial gets a fresh fixture so rate limits cannot mask authorization.
+    """
+    browser, user_id, library_id, _ = operator
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_SECURITY_CASES_ENABLED", "true")
+    monkeypatch.setenv("BOOKPILE_SERVER_ADMIN_SECURITY_IP_REVEAL_ENABLED", "true")
+    get_settings.cache_clear()
+    case = synthetic_case(session)
+    event_id = "e" * 64
+    session.add(AdminSecurityCaseEvent(case_id=case.id, event_id=event_id))
+    session.commit()
+    payloads = {
+        "query": {"status": "open"},
+        "open": {"window_start": case.window_start.isoformat(), "window_end": case.window_end.isoformat()},
+        "close": {"case_id": str(case.id)},
+        "events": {"case_id": str(case.id)},
+        "reveal": {"case_id": str(case.id), "event_id": event_id, "reason": "confirm_attribution"},
+    }
+    calls = []
+
+    def change(database, access, case_id, window=None):
+        assert database is session and access.user_id == user_id
+        if operation == "open":
+            assert window.window_start == case.window_start
+            assert window.window_end == case.window_end
+        else:
+            assert case_id == case.id and window is None
+        calls.append(operation)
+
+    def events(context):
+        assert context["operator"] == str(user_id)
+        assert context["incident"] == admin_security_cases.case_reference(case.id)
+        calls.append("events")
+        return []
+
+    def reveal(context, selected, reason, deadline):
+        assert context["operator"] == str(user_id)
+        assert context["incident"] == admin_security_cases.case_reference(case.id)
+        assert selected == event_id and reason == "confirm_attribution"
+        assert deadline > datetime.now(UTC)
+        calls.append("reveal")
+        return "192.0.2.41"
+
+    monkeypatch.setattr(admin_security_cases, "change_case", change)
+    monkeypatch.setattr(console_evidence, "list_events", events)
+    monkeypatch.setattr(console_evidence, "reveal_address", reveal)
+    normal_cookie = get_settings().session_cookie_name
+    headers = {}
+    if state == "signed_out":
+        browser.cookies.delete(normal_cookie)
+    elif state in {"ordinary", "viewer"}:
+        membership = session.query(LibraryMembership).filter_by(user_id=user_id, library_id=library_id).one()
+        if state == "ordinary":
+            session.delete(membership)
+        else:
+            membership.role = "VIEWER"
+            membership.viewer_scope = "CATALOG_ONLY"
+        session.commit()
+    elif state != "owner":
+        access = prepare(session, user_id)
+        if state != "normal_session_only":
+            key = Authenticator()
+            headers = open_session(browser, key)
+            if operation == "reveal":
+                proof = step_up_proof(browser, headers, key)
+                assert browser.post(f"{PREFIX}/step-up/verify", headers=headers, json=proof).status_code == 200
+            if state == "revoked":
+                session.execute(delete(PlatformRole).where(PlatformRole.user_id == user_id))
+                session.commit()
+            elif state in {"idle_expiry", "absolute_expiry"}:
+                session.refresh(access)
+                if state == "absolute_expiry":
+                    access.last_active_at = admin_access.utc_value(access.absolute_expires_at) - timedelta(minutes=1)
+                    session.commit()
+                freeze_admin_clock(monkeypatch, admin_access.session_deadline(access))
+            elif state == "other_normal_session":
+                browser.cookies.set(normal_cookie, "alternate")
+            elif state == "bad_origin":
+                headers["Origin"] = "https://other.example"
+            elif state == "missing_normal_csrf":
+                del browser.headers["X-CSRF-Token"]
+            elif state == "wrong_normal_csrf":
+                headers["X-CSRF-Token"] = "wrong"
+            elif state == "missing_admin_csrf":
+                headers = {}
+            elif state == "wrong_admin_csrf":
+                headers["X-Admin-CSRF-Token"] = "wrong"
+
+    response = browser.post(f"{CASES}/{operation}", headers=headers, json=payloads[operation])
+    assert response.status_code == (expected or {"open": 201, "close": 204}.get(operation, 200))
+    if expected is not None:
+        assert calls == []
+        assert "client_ip" not in response.json()
+    else:
+        assert response.headers["Cache-Control"] == "no-store"
+        assert calls == ([] if operation == "query" else [operation])
+        if operation == "query":
+            assert [item["id"] for item in response.json()["cases"]] == [str(case.id)]
+        elif operation == "open":
+            assert response.json()["case_id"]
+        elif operation == "events":
+            assert response.json() == {"events": []}
+        elif operation == "reveal":
+            assert response.json() == {"client_ip": "192.0.2.41"}
 
 
 def test_security_case_review_is_session_bound_and_links_only_normalized_events(operator, session, monkeypatch):
