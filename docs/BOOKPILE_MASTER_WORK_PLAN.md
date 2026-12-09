@@ -1464,10 +1464,11 @@ assignment stays in place for the remaining console rehearsals.
   manipulation.
 - [ ] Complete keyboard, screen-reader, mobile and browser acceptance without
   weakening the authentication boundary.
-  The 2026-12-09 staging invitation rehearsal exposed a confusing generic error
-  after a user-cancelled passkey prompt. Review the browser cancellation states
-  and provide clear feedback without masking genuine security or service errors;
-  verify the affected paths and supported locales before closing this item.
+  The 2026-12-09 staging invitation rehearsal displayed a generic red error
+  after a user-cancelled passkey prompt. The operator accepted this feedback
+  for the administrator-only console on the same date; no message change is
+  required. This acceptance does not close the wider accessibility or browser
+  criteria, or the remaining A2/A5 authentication rehearsals.
   On 2026-12-07 a local Chrome rehearsal of the Server frontend in `3f536a2`
   at 390 pixels verified five sibling admin sections, separate incident and
   invitation controls, the synthetic single-IP flow and removal of controls
