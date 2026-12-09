@@ -983,6 +983,14 @@ This entire section is a **production blocker**.
   a pending or failed replacement assertion cannot use the old grant and that
   a fresh successful assertion permits one broker request. This is automated
   evidence only; the wider A2 criterion and staging acceptance remain open.
+  On 2026-12-09, staging deployed revision `f7509e4` after a verified backup;
+  readiness and deep reconciliation were healthy with 433 expected and stored
+  private objects and no discrepancies. The operator signed into the console
+  on mobile, created a disposable invitation, cancelled the passkey prompt for
+  revocation and observed that it remained available; a subsequent successful
+  passkey assertion revoked it. The cancellation displayed a generic error.
+  This human check does not exercise reuse of an earlier step-up grant; that
+  case remains evidenced by the automated regression above.
 - [ ] For administrator enrolment/revocation, account suspension/reactivation
   and recovery-code regeneration, require an additional single-use confirmation
   sent to the separately configured operator email, expiring after ten minutes.
@@ -1456,6 +1464,11 @@ assignment stays in place for the remaining console rehearsals.
   manipulation.
 - [ ] Complete keyboard, screen-reader, mobile and browser acceptance without
   weakening the authentication boundary.
+  The 2026-12-09 staging invitation rehearsal displayed a generic red error
+  after a user-cancelled passkey prompt. The operator accepted this feedback
+  for the administrator-only console on the same date; no message change is
+  required. This acceptance does not close the wider accessibility or browser
+  criteria, or the remaining A2/A5 authentication rehearsals.
   On 2026-12-07 a local Chrome rehearsal of the Server frontend in `3f536a2`
   at 390 pixels verified five sibling admin sections, separate incident and
   invitation controls, the synthetic single-IP flow and removal of controls
