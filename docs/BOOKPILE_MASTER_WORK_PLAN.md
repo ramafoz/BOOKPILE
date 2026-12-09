@@ -1345,7 +1345,7 @@ assignment stays in place for the remaining console rehearsals.
 
 ### A5 — Console acceptance
 
-- [ ] Test every route with ordinary user, Owner, Viewer, expired admin session,
+- [x] Test every route with ordinary user, Owner, Viewer, expired admin session,
   revoked administrator and valid administrator.
   On 2026-11-27, the [account directory route tests](../server/tests/test_admin_access.py)
   used disposable accounts and covered both queries for these roles, both
@@ -1442,8 +1442,11 @@ assignment stays in place for the remaining console rehearsals.
   actions are covered separately in the PostgreSQL rehearsal; the in-memory
   authorization matrices substitute those database functions. The API inventory
   guard checks route presence and test references, not individual parameter
-  coverage. Keep the criterion open until the complete affected gates, including
-  Caddy and PostgreSQL, pass for the revision and the evidence is reviewed.
+  coverage. The complete local Server suite passed 821 tests with four skipped
+  (PostgreSQL and Caddy unavailable locally). CI run `48379329566` passed all
+  gates, including PostgreSQL and shipped Caddy, on revision `493f794`; Codex
+  review completed with no findings. This closes the current route-matrix
+  criterion, not the remaining recovery and browser/staging acceptance criteria.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.
