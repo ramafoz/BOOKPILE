@@ -1345,7 +1345,7 @@ assignment stays in place for the remaining console rehearsals.
 
 ### A5 — Console acceptance
 
-- [ ] Test every route with ordinary user, Owner, Viewer, expired admin session,
+- [x] Test every route with ordinary user, Owner, Viewer, expired admin session,
   revoked administrator and valid administrator.
   On 2026-11-27, the [account directory route tests](../server/tests/test_admin_access.py)
   used disposable accounts and covered both queries for these roles, both
@@ -1447,9 +1447,10 @@ assignment stays in place for the remaining console rehearsals.
   (PostgreSQL and Caddy unavailable locally). CI run `48379329566` passed all
   gates, including PostgreSQL and shipped Caddy, on revision `493f794`; Codex
   review completed with no findings on that revision. The additional
-  expired-session sign-in coverage still requires the affected gates and
-  review before this criterion can close. Recovery and browser/staging
-  acceptance remain separate.
+  expired-session sign-in coverage passed both cases locally; CI run
+  `48380846695` passed all gates and Codex reviewed revision `75dab97` with no
+  findings. This closes the current route-matrix criterion; new recovery routes
+  must meet it too. Recovery and browser/staging acceptance remain separate.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.
