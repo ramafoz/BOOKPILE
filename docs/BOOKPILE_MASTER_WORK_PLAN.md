@@ -1345,7 +1345,7 @@ assignment stays in place for the remaining console rehearsals.
 
 ### A5 — Console acceptance
 
-- [x] Test every route with ordinary user, Owner, Viewer, expired admin session,
+- [ ] Test every route with ordinary user, Owner, Viewer, expired admin session,
   revoked administrator and valid administrator.
   On 2026-11-27, the [account directory route tests](../server/tests/test_admin_access.py)
   used disposable accounts and covered both queries for these roles, both
@@ -1437,7 +1437,8 @@ assignment stays in place for the remaining console rehearsals.
   was extended to reject both synthetic Owner and Viewer memberships without
   a platform assignment. A registration/sign-in request intentionally requires
   only an ordinary session and an explicit assignment: an admin session is
-  created by that flow, so an expired admin session is not an entry prerequisite.
+  created by that flow. A separate regression exercises a registered passkey
+  sign-in after the previous administrative session reaches each expiry limit.
   Successful invitation creation and the transaction/audit effects of account
   actions are covered separately in the PostgreSQL rehearsal; the in-memory
   authorization matrices substitute those database functions. The API inventory
@@ -1445,8 +1446,10 @@ assignment stays in place for the remaining console rehearsals.
   coverage. The complete local Server suite passed 821 tests with four skipped
   (PostgreSQL and Caddy unavailable locally). CI run `48379329566` passed all
   gates, including PostgreSQL and shipped Caddy, on revision `493f794`; Codex
-  review completed with no findings. This closes the current route-matrix
-  criterion, not the remaining recovery and browser/staging acceptance criteria.
+  review completed with no findings on that revision. The additional
+  expired-session sign-in coverage still requires the affected gates and
+  review before this criterion can close. Recovery and browser/staging
+  acceptance remain separate.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.

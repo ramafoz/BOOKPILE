@@ -679,6 +679,26 @@ def test_registered_admin_sign_in_authorization(operator, session, route, state,
             False if route == "verify" else "authentication")
 
 
+@pytest.mark.parametrize("absolute", [False, True])
+def test_registered_admin_can_sign_in_after_admin_session_expiry(operator, session, monkeypatch, absolute):
+    browser, user_id, *_ = operator
+    access = prepare(session, user_id)
+    key = Authenticator()
+    headers = open_session(browser, key)
+    session.refresh(access)
+    if absolute:
+        access.last_active_at = admin_access.utc_value(access.absolute_expires_at) - timedelta(minutes=1)
+        session.commit()
+    freeze_admin_clock(monkeypatch, admin_access.session_deadline(access))
+    assert browser.post(f"{PREFIX}/session", headers=headers).status_code == 401
+    challenge = browser.post(f"{PREFIX}/options")
+    assert challenge.status_code == 200 and challenge.json()["ceremony"] == "authentication"
+    result = browser.post(f"{PREFIX}/verify", json=key.proof(challenge.json()))
+    assert result.status_code == 200 and result.json() == {"registered": False}
+    new_headers = {"X-Admin-CSRF-Token": browser.cookies[admin_access.ADMIN_CSRF_COOKIE]}
+    assert browser.post(f"{PREFIX}/session", headers=new_headers).status_code == 200
+
+
 def test_step_up_requires_its_own_assertion_and_expires_at_five_minutes(operator, session, monkeypatch):
     browser, user_id, *_ = operator
     access = prepare(session, user_id)
