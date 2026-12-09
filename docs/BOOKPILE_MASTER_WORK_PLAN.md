@@ -1432,6 +1432,18 @@ assignment stays in place for the remaining console rehearsals.
   endpoint and Caddy navigation are covered separately by
   [admin page tests](../server/tests/test_admin_page.py). Review the mapping and
   outstanding evidence before closing the all-route criterion.
+  On 2026-12-09 the route inventory was reconciled with the registered API
+  endpoints and their test families. The separate page-eligibility regression
+  was extended to reject both synthetic Owner and Viewer memberships without
+  a platform assignment. A registration/sign-in request intentionally requires
+  only an ordinary session and an explicit assignment: an admin session is
+  created by that flow, so an expired admin session is not an entry prerequisite.
+  Successful invitation creation and the transaction/audit effects of account
+  actions are covered separately in the PostgreSQL rehearsal; the in-memory
+  authorization matrices substitute those database functions. The API inventory
+  guard checks route presence and test references, not individual parameter
+  coverage. Keep the criterion open until the complete affected gates, including
+  Caddy and PostgreSQL, pass for the revision and the evidence is reviewed.
 - [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
   expired email confirmation, consumed recovery code and direct object-ID
   manipulation.

@@ -17,7 +17,7 @@ from bookpile_server.api.admin_page import PAGE_COOKIE, PAGE_PATH
 from bookpile_server.config import get_settings
 from bookpile_server.database import get_session
 from bookpile_server.main import create_app
-from bookpile_server.models import PlatformRole, User, UserSession
+from bookpile_server.models import Library, LibraryMembership, PlatformRole, User, UserSession
 from bookpile_server.security.passwords import hash_password
 
 
@@ -149,6 +149,17 @@ def test_admin_page_eligibility(browser, session, monkeypatch):
     )
     denied(headers={"Cookie": f"{PAGE_COOKIE}={page_cookie.value}"})
     assert client.get("/api/v1/auth/me").status_code == 200
+
+    library = Library(name="Synthetic library", slug="synthetic-library", created_by_user_id=user.id)
+    session.add(library)
+    session.flush()
+    membership = LibraryMembership(user_id=user.id, library_id=library.id, role="OWNER")
+    session.add(membership)
+    session.commit()
+    denied(headers={"Cookie": f"{PAGE_COOKIE}={page_cookie.value}"})
+    membership.role, membership.viewer_scope = "VIEWER", "CATALOG_ONLY"
+    session.commit()
+    denied(headers={"Cookie": f"{PAGE_COOKIE}={page_cookie.value}"})
 
     role = PlatformRole(user_id=user.id, role="SYSTEM_ADMIN")
     session.add(role)
