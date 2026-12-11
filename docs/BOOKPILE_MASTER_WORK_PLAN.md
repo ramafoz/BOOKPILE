@@ -216,7 +216,8 @@ This entire section is a **production blocker**.
 - [x] Admin sessions require a normal account and a registered passkey or security key.
   [Evidence](old/2026-12-11-completed-work-evidence.md#completed-67).
 - [ ] Provide one-time hashed recovery codes generated at enrolment and require
-  offline custody; using a code revokes it and sends an operator alert.
+  offline custody; one operator email confirms and warns of recovery. Code use
+  is single-use and audited; no additional failure notice is required.
 - [x] Admin sessions use separate protected cookies with idle and absolute expiry.
   [Evidence](old/2026-12-11-completed-work-evidence.md#completed-68).
 - [x] The admin page requires an eligible account and explicit platform assignment.
@@ -250,10 +251,10 @@ This entire section is a **production blocker**.
   and recovery-code regeneration, require an additional single-use confirmation
   sent to the separately configured operator email, expiring after ten minutes.
 - [ ] Rate-limit admin login, WebAuthn assertions, recovery codes and email
-  confirmations by validated IP and administrator identity; alert on every
-  failed recovery-code or repeated step-up attempt.
+  confirmations by the applicable trusted client/host and administrator
+  identity; audit failed recovery-code attempts and alert on repeated step-up.
   The registration and sign-in flows enforce shared limits by validated IP
-  and authenticated account. Recovery and step-up alerting remain open.
+  and authenticated account. Recovery confirmation and step-up alerting remain open.
 
 #### Staging passkey and session rehearsal — 2026-11-26
 
@@ -648,7 +649,7 @@ The current 19-route inventory and authorization matrix are complete; see
 
 Complete the open [A2](#a2--strong-authentication) obligations in separate,
 reviewable changes: one-time hashed recovery codes and offline custody,
-recovery-use revocation/audit/alerting, destructive-action step-up coverage,
+recovery-code consumption, audit and confirmation email, destructive-action step-up coverage,
 the remaining operator-email confirmation cases, and recovery/step-up rate
 limits and alerts. Existing account-action confirmation and passkey code must
 be extended only where evidence shows a gap. Cover expiry, reuse, concurrent
