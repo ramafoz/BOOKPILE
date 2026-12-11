@@ -468,30 +468,9 @@ through the compatibility database URL until
 credentials. This prevents an ordinary application deployment from changing a
 live database trust boundary.
 
-Staging accepted A3 on 2026-11-24 at revision
-`55953a7e4eb12ddee0a8569960a7bae5f92dec44`. API and email worker both reported
-`bookpile_app`, `superuser=false`, runtime membership and no audit-schema
-access. The writer login could execute only `append_entry`; neither writer nor
-runtime had SELECT, UPDATE, DELETE or TRUNCATE on the ledger. Three synthetic
-rows plus the audited D3-L list/reveal produced a healthy seven-row chain with
-zero forbidden privacy fields. Backup `2ae2a384-56d4-4be8-8f02-e6ad4539dadb`
-was verified with all three audit tables in its authenticated manifest. The
-dedicated critical check passed controlled DOWN/UP delivery, and verifier and
-retention timers are active at the reviewed schedules. Deep reconciliation
-remained healthy at 433 expected and stored objects, edge enforcement remained
-active, systemd had no failed units and normal human use passed.
-
-The first transition also exposed an operational hazard: after the deployment
-had written a successful target marker, the printed multi-command recovery
-recipe was plausibly pasted back into the shell with the deployment transcript,
-restoring the previous environment and containers. No deployment defect was
-established and no further causal investigation is required. The new identities
-and images were independently validated, the non-secret release references
-were realigned, and one controlled recreation completed acceptance. The raw
-recipe is now replaced by `rollback-staging.sh`, which derives both revisions
-from the protected deployment marker, validates the snapshots, displays the
-transition and requires an exact interactive `ROLLBACK`. A failed confirmed
-rollback restores the forward configuration.
+Staging accepted A3 on 2026-11-24 at revision `55953a7`, including audit,
+backup and verifier checks. The [historical record](old/2026-12-11-admin-console-evidence.md#historical-a3-staging-evidence)
+retains the evidence and deployment-recovery observations.
 
 - [x] Rehearse a confirmed application rollback and normal forward deployment
   on BOOKPILE Server staging. On 2026-11-25 the operator rolled back from
