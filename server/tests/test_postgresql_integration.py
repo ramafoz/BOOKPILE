@@ -55,6 +55,7 @@ from bookpile_server.models import (
     PersonalBookRecord,
     PlatformAdminAccess,
     PlatformAdminRecoveryCode,
+    PlatformAdminRecoveryState,
     PlatformAccountConfirmation,
     OperationLease,
     RateLimitBucket,
@@ -216,7 +217,7 @@ def test_postgresql_admin_recovery_storage_boundary(monkeypatch):
             command.downgrade(alembic, "0033_admin_security_cases")
         with engine.begin() as connection:
             assert connection.scalar(text("SELECT count(*) FROM platform_admin_recovery_codes")) == 1
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0034_admin_recovery_storage"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0035_admin_recovery_state"
             connection.execute(text("SET LOCAL ROLE bookpile_runtime"))
             for statement in (
                 "SELECT * FROM platform_admin_recovery_codes",
@@ -224,6 +225,11 @@ def test_postgresql_admin_recovery_storage_boundary(monkeypatch):
                 "UPDATE platform_admin_recovery_codes SET consumed_at = now()",
                 "DELETE FROM platform_admin_recovery_codes",
                 "TRUNCATE platform_admin_recovery_codes",
+                "SELECT * FROM platform_admin_recovery_state",
+                "INSERT INTO platform_admin_recovery_state (user_id) VALUES (:id)",
+                "UPDATE platform_admin_recovery_state SET failed_attempts = 0",
+                "DELETE FROM platform_admin_recovery_state",
+                "TRUNCATE platform_admin_recovery_state",
             ):
                 with pytest.raises(DBAPIError) as denied, connection.begin_nested():
                     connection.execute(text(statement), data)
@@ -1252,6 +1258,10 @@ def test_postgresql_migration_and_tenant_scope(tmp_path: Path) -> None:
                     PlatformAdminRecoveryCode(user_id=platform_user_id, code_hash=b"b" * 32,
                                               created_at=now, consumed_at=now),
                 ])
+                session.add(PlatformAdminRecoveryState(
+                    user_id=platform_user_id, active_issuance=uuid4(), failed_attempts=5,
+                    blocked_until=now + timedelta(minutes=15), pending_recovery=uuid4(),
+                ))
             with engine.connect() as connection:
                 assert connection.scalar(text("""
                     SELECT has_table_privilege('bookpile_backup', 'platform_admin_recovery_codes', 'SELECT')
@@ -1288,9 +1298,13 @@ def test_postgresql_migration_and_tenant_scope(tmp_path: Path) -> None:
                     assert restored.scalar(text("SELECT user_id FROM platform_roles")) == platform_user_id
                     assert restored.scalar(text("SELECT count(*) FROM platform_account_confirmations")) == 0
                     assert restored.scalar(text("SELECT count(*) FROM platform_admin_recovery_codes")) == 0
+                    assert restored.scalar(text("SELECT count(*) FROM platform_admin_recovery_state")) == 0
                     for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"):
                         assert restored.scalar(text("""
                             SELECT has_table_privilege('bookpile_runtime', 'platform_admin_recovery_codes', :privilege)
+                        """), {"privilege": privilege}) is False
+                        assert restored.scalar(text("""
+                            SELECT has_table_privilege('bookpile_runtime', 'platform_admin_recovery_state', :privilege)
                         """), {"privilege": privilege}) is False
                     assert restored.scalar(text("""
                         SELECT has_function_privilege('bookpile_runtime',

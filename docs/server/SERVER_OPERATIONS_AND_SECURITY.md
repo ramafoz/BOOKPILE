@@ -1830,6 +1830,10 @@ For snapshots from before `0034`, restore verification compares the tables in
 the restored schema with the encrypted manifest; it does not require the new
 table to exist before the restored database is subsequently migrated.
 
+Migration `0035_admin_recovery_state` adds host-only issuance and recovery state.
+Restore removes that state and denies runtime access before service resumes;
+downgrade refuses to discard it while populated. It enables no recovery command.
+
 Sign into the target account normally and open `/admin-access` on the approved
 origin in a current browser. If already signed in, first reload the ordinary
 app to obtain the page cookie from the current-account request. Caddy checks
