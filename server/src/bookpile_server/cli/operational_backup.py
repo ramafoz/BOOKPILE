@@ -22,9 +22,15 @@ from ..operational_backup import OperationalBackupService, PostgresTools
 from ..private_object_operations import expected_private_objects
 
 
-def table_counts(connection) -> dict[str, int]:
+def table_counts(connection, *, restored_schema: bool = False) -> dict[str, int]:
     counts: dict[str, int] = {}
-    for name in sorted(Base.metadata.tables):
+    names = set(Base.metadata.tables)
+    if restored_schema:
+        # Older snapshots legitimately lack tables added by later migrations.
+        # The manifest comparison still rejects any missing recorded table.
+        schema = "public" if connection.dialect.name == "postgresql" else None
+        names &= set(inspect(connection).get_table_names(schema=schema))
+    for name in sorted(names):
         counts[name] = int(connection.execute(text(f'SELECT count(*) FROM "{name}"')).scalar_one())
     counts["alembic_version"] = int(connection.execute(text("SELECT count(*) FROM alembic_version")).scalar_one())
     audit_schema_exists = connection.dialect.name == "postgresql" and connection.scalar(
@@ -194,7 +200,7 @@ def restore_snapshot(backup_id: UUID) -> dict:
 
     def read_counts() -> dict[str, int]:
         with target_engine.connect() as connection:
-            return table_counts(connection)
+            return table_counts(connection, restored_schema=True)
 
     try:
         manifest = service.restore(

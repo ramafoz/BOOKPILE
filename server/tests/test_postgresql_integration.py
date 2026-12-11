@@ -54,6 +54,7 @@ from bookpile_server.models import (
     Loan,
     PersonalBookRecord,
     PlatformAdminAccess,
+    PlatformAdminRecoveryCode,
     PlatformAccountConfirmation,
     OperationLease,
     RateLimitBucket,
@@ -68,6 +69,8 @@ from bookpile_server.models import (
     VisualShelfLayout,
 )
 from bookpile_server.operational_backup import PostgresTools
+from bookpile_server.operational_backup import OperationalBackupService
+from bookpile_server.cli.operational_backup import table_counts
 from bookpile_server.repositories.account_actions import AccountActionRepository
 from bookpile_server.repositories.account_invitations import (
     AccountInvitationRepository,
@@ -100,12 +103,145 @@ from bookpile_server.services.storage import StorageService
 from bookpile_server.services.storage_accounting import calculate_library_logical_bytes
 
 from test_account_invitations import registration_payload
+from test_operational_backup import MemoryRepository
 from test_admin_access import Authenticator, CODE, CSRF, ORIGIN, PREFIX, options, step_up_proof
 from bookpile_server.services.storage_domain import InsufficientSharedCapacity
 
 
 TEST_DATABASE_URL = os.getenv("BOOKPILE_SERVER_TEST_DATABASE_URL")
 RESTORE_TEST_DATABASE_URL = os.getenv("BOOKPILE_SERVER_RESTORE_TEST_DATABASE_URL")
+
+
+@pytest.mark.skipif(not TEST_DATABASE_URL or not RESTORE_TEST_DATABASE_URL,
+                    reason="Two disposable PostgreSQL databases required")
+def test_restore_snapshot_before_recovery_storage(monkeypatch, tmp_path):
+    source_url, target_url = make_url(TEST_DATABASE_URL), make_url(RESTORE_TEST_DATABASE_URL)
+    assert source_url.get_backend_name() == target_url.get_backend_name() == "postgresql"
+    assert (source_url.database or "").endswith("_test") and (target_url.database or "").endswith("_test")
+    assert source_url != target_url
+    monkeypatch.setenv("BOOKPILE_SERVER_DATABASE_URL", TEST_DATABASE_URL)
+    source, target = create_engine(source_url), create_engine(target_url)
+    alembic = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    service = OperationalBackupService(MemoryRepository(), encryption_secret="synthetic-test-secret",
+                                       staging_root=tmp_path / "staging")
+    source_objects = FilesystemCoverStorage(tmp_path / "source")
+    target_objects = FilesystemCoverStorage(tmp_path / "target")
+    target_was_empty = False
+    try:
+        command.upgrade(alembic, "0033_admin_security_cases")
+        with source.begin() as connection:
+            connection.execute(text("""
+                INSERT INTO users (id, username, email, password_hash)
+                VALUES (:id, 'old-snapshot', 'old@example.test', 'unused')
+            """), {"id": uuid4()})
+        with source.connect() as connection:
+            transaction = connection.begin()
+            connection.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            snapshot = connection.scalar(text("SELECT pg_export_snapshot()"))
+            counts = table_counts(connection, restored_schema=True)
+            assert "platform_admin_recovery_codes" not in counts
+            result = service.create(
+                create_database_dump=lambda path: PostgresTools(TEST_DATABASE_URL).dump(path, snapshot=snapshot),
+                source_objects=source_objects, expected_objects=[], table_counts=counts,
+                schema_revision="0033_admin_security_cases", deployment_revision="synthetic",
+            )
+            transaction.rollback()
+
+        def verify_empty():
+            nonlocal target_was_empty
+            assert not inspect(target).get_table_names(schema="public")
+            target_was_empty = True
+
+        def restored_counts():
+            with target.connect() as connection:
+                return table_counts(connection, restored_schema=True)
+
+        manifest = service.restore(result.backup_id, target_objects=target_objects,
+                                   ensure_database_empty=verify_empty,
+                                   restore_database=PostgresTools(RESTORE_TEST_DATABASE_URL).restore,
+                                   read_table_counts=restored_counts)
+        assert manifest["table_counts"] == counts == restored_counts()
+        with target.connect() as connection:
+            assert connection.scalar(text("SELECT count(*) FROM users")) == 1
+            assert connection.scalar(text("SELECT to_regclass('public.platform_admin_recovery_codes')")) is None
+    finally:
+        # This target is explicitly disposable and must be empty for the next
+        # independent cross-cluster restore in this integration suite.
+        if target_was_empty:
+            with target.begin() as connection:
+                connection.execute(text("DROP SCHEMA IF EXISTS platform_actions CASCADE"))
+                connection.execute(text("DROP SCHEMA IF EXISTS admin_audit CASCADE"))
+                connection.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+                connection.execute(text("CREATE SCHEMA public"))
+        with source.begin() as connection:
+            connection.execute(text("DELETE FROM users WHERE username = 'old-snapshot'"))
+        command.downgrade(alembic, "base")
+        source.dispose()
+        target.dispose()
+
+
+@pytest.mark.skipif(not TEST_DATABASE_URL, reason="Disposable PostgreSQL database required")
+def test_postgresql_admin_recovery_storage_boundary(monkeypatch):
+    url = make_url(TEST_DATABASE_URL)
+    assert url.get_backend_name() == "postgresql" and (url.database or "").endswith("_test")
+    monkeypatch.setenv("BOOKPILE_SERVER_DATABASE_URL", TEST_DATABASE_URL)
+    engine = create_engine(url)
+    alembic = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(alembic, "head")
+    target = uuid4()
+    insert_code = text("""
+        INSERT INTO platform_admin_recovery_codes (user_id, code_hash)
+        VALUES (:id, :digest)
+    """)
+    data = {"id": target, "digest": b"a" * 32}
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("""
+                INSERT INTO users (id, username, email, password_hash)
+                VALUES (:id, 'recovery-fixture', 'recovery@example.test', 'unused')
+            """), {"id": target})
+            with pytest.raises(IntegrityError), connection.begin_nested():
+                connection.execute(insert_code, data)
+            connection.execute(text("INSERT INTO platform_roles VALUES (:id, 'SYSTEM_ADMIN')"), {"id": target})
+            connection.execute(insert_code, data)
+            for invalid in (data, {**data, "digest": b"short"}, {**data, "id": uuid4()}):
+                with pytest.raises(IntegrityError), connection.begin_nested():
+                    connection.execute(insert_code, invalid)
+            with pytest.raises(IntegrityError), connection.begin_nested():
+                connection.execute(text("""
+                    UPDATE platform_admin_recovery_codes SET consumed_at = created_at - interval '1 second'
+                """))
+        # A failed downgrade leaves both schema version and stored evidence intact.
+        with pytest.raises(DBAPIError, match="administrator recovery code data"):
+            command.downgrade(alembic, "0033_admin_security_cases")
+        with engine.begin() as connection:
+            assert connection.scalar(text("SELECT count(*) FROM platform_admin_recovery_codes")) == 1
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0034_admin_recovery_storage"
+            connection.execute(text("SET LOCAL ROLE bookpile_runtime"))
+            for statement in (
+                "SELECT * FROM platform_admin_recovery_codes",
+                "INSERT INTO platform_admin_recovery_codes (user_id, code_hash) VALUES (:id, :digest)",
+                "UPDATE platform_admin_recovery_codes SET consumed_at = now()",
+                "DELETE FROM platform_admin_recovery_codes",
+                "TRUNCATE platform_admin_recovery_codes",
+            ):
+                with pytest.raises(DBAPIError) as denied, connection.begin_nested():
+                    connection.execute(text(statement), data)
+                assert denied.value.orig.sqlstate == "42501"
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM platform_roles WHERE user_id = :id"), {"id": target})
+            connection.execute(text("INSERT INTO platform_roles VALUES (:id, 'SYSTEM_ADMIN')"), {"id": target})
+            assert connection.scalar(text("SELECT count(*) FROM platform_admin_recovery_codes")) == 0
+        command.downgrade(alembic, "0033_admin_security_cases")
+        command.upgrade(alembic, "head")
+        command.upgrade(alembic, "head")
+        with engine.connect() as connection:
+            assert connection.scalar(text("SELECT count(*) FROM platform_admin_recovery_codes")) == 0
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": target})
+        command.downgrade(alembic, "base")
+        engine.dispose()
 
 
 @pytest.mark.skipif(not TEST_DATABASE_URL, reason="Disposable PostgreSQL database required")
@@ -1110,6 +1246,20 @@ def test_postgresql_migration_and_tenant_scope(tmp_path: Path) -> None:
                     reason="account-security", session_hash="b" * 64, code_hash="d" * 64,
                     expires_at=now + timedelta(minutes=10),
                 ))
+                # The snapshot contains one unused and one already consumed digest.
+                session.add_all([
+                    PlatformAdminRecoveryCode(user_id=platform_user_id, code_hash=b"a" * 32, created_at=now),
+                    PlatformAdminRecoveryCode(user_id=platform_user_id, code_hash=b"b" * 32,
+                                              created_at=now, consumed_at=now),
+                ])
+            with engine.connect() as connection:
+                assert connection.scalar(text("""
+                    SELECT has_table_privilege('bookpile_backup', 'platform_admin_recovery_codes', 'SELECT')
+                """)) is True
+                for privilege in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"):
+                    assert connection.scalar(text("""
+                        SELECT has_table_privilege('bookpile_backup', 'platform_admin_recovery_codes', :privilege)
+                    """), {"privilege": privilege}) is False
             with engine.connect() as snapshot_connection:
                 transaction = snapshot_connection.begin()
                 snapshot_connection.execute(
@@ -1124,6 +1274,12 @@ def test_postgresql_migration_and_tenant_scope(tmp_path: Path) -> None:
                 PostgresTools(TEST_DATABASE_URL).dump(dump_path, snapshot=snapshot)
                 transaction.rollback()
 
+            # Consume after the snapshot: replaying that old snapshot must not
+            # restore this record as usable. No recovery command is enabled.
+            with engine.begin() as connection:
+                connection.execute(text("""
+                    UPDATE platform_admin_recovery_codes SET consumed_at = now() WHERE consumed_at IS NULL
+                """))
             PostgresTools(RESTORE_TEST_DATABASE_URL).restore(dump_path)
             restore_engine = create_engine(RESTORE_TEST_DATABASE_URL)
             try:
@@ -1131,6 +1287,11 @@ def test_postgresql_migration_and_tenant_scope(tmp_path: Path) -> None:
                     assert restored.scalar(text("SELECT count(*) FROM books")) == 2
                     assert restored.scalar(text("SELECT user_id FROM platform_roles")) == platform_user_id
                     assert restored.scalar(text("SELECT count(*) FROM platform_account_confirmations")) == 0
+                    assert restored.scalar(text("SELECT count(*) FROM platform_admin_recovery_codes")) == 0
+                    for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"):
+                        assert restored.scalar(text("""
+                            SELECT has_table_privilege('bookpile_runtime', 'platform_admin_recovery_codes', :privilege)
+                        """), {"privilege": privilege}) is False
                     assert restored.scalar(text("""
                         SELECT has_function_privilege('bookpile_runtime',
                             'platform_actions.apply_account_action(uuid, uuid, text, text, timestamptz)', 'EXECUTE')
