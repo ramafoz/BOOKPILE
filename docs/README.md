@@ -4,6 +4,8 @@ Documentation has one status authority:
 
 - [BOOKPILE master work plan](BOOKPILE_MASTER_WORK_PLAN.md) — the only source
   for delivery status, pending work, release blockers and go/no-go gates.
+- [BOOKPILE master rulebook](BOOKPILE_MASTER_RULEBOOK.md) — a concise index of
+  current product and operational rules, with links to their detailed sources.
 
 Other documentation has a narrower role:
 
