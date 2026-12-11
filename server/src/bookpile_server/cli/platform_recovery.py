@@ -128,6 +128,7 @@ def _issue(args, environment, operator_email, engine, sender) -> bool:
         timer.start()
         print(f"Encrypted file: {TRANSFER_DIRECTORY / filename}\nReference: {material.reference}")
         print("Transfer and open the encrypted file on your computer, then save an identical paper copy.")
+        print("Verify your passkey for recovery codes in the admin panel before confirming.")
         expected = f"SAVED {material.reference}"
         if input(f"After checking both copies, type {expected}: ") != expected:
             _record_recovery_failure(engine, request)

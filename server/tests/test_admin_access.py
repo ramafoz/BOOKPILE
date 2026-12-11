@@ -143,6 +143,38 @@ def open_session(browser, key=None):
     return {"X-Admin-CSRF-Token": browser.cookies[admin_access.ADMIN_CSRF_COOKIE]}
 
 
+def test_host_recovery_requires_same_email_code_to_register_new_key(operator, session, monkeypatch):
+    from bookpile_server.models import PlatformAdminRecoveryCode
+    from bookpile_server.platform_recovery import RecoveryRequest, _recover_with_confirmed_email
+
+    browser, user_id, _, _ = operator
+    prepare(session, user_id)
+    old_key = Authenticator()
+    admin_headers = open_session(browser, old_key)
+    raw_code = bytes(range(16))
+    session.add(PlatformAdminRecoveryCode(user_id=user_id, code_hash=sha256(raw_code).digest()))
+    session.commit()
+    monkeypatch.setattr("bookpile_server.platform_recovery.append_in_transaction", lambda *_: None)
+    request = RecoveryRequest(user_id, "test-operator", "incident-response", uuid4())
+    email_code = "synthetic-recovery-confirmation"
+    assert _recover_with_confirmed_email(
+        session.get_bind(), request, operator_email="independent@example.test", confirmation=email_code,
+        expires_at=datetime.now(UTC) + timedelta(minutes=10), recovery_code=raw_code.hex(),
+    )
+    session.expire_all()
+    assert browser.post(f"{PREFIX}/session", headers=admin_headers).status_code == 401
+    new_key = Authenticator()
+    wrong = new_key.proof(options(browser))
+    assert browser.post(f"{PREFIX}/verify", json={**wrong, "confirmation": "wrong"}).status_code == 403
+    right = new_key.proof(options(browser))
+    registered = browser.post(f"{PREFIX}/verify", json={**right, "confirmation": email_code})
+    assert registered.json() == {"registered": True}
+    assert not registered.headers.get_list("set-cookie")
+    assert browser.post(f"{PREFIX}/session", headers=admin_headers).status_code == 401
+    assertion = new_key.proof(options(browser))
+    assert browser.post(f"{PREFIX}/verify", json=assertion).json() == {"registered": False}
+
+
 CASES = "/api/v1/admin/security-cases"
 
 

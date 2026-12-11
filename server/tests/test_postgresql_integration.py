@@ -159,6 +159,12 @@ def test_postgresql_simultaneous_recovery_consumes_one_code(monkeypatch):
     finally:
         with engine.begin() as connection:
             connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+            # This test owns a fresh disposable `_test` database. The audit
+            # migration intentionally refuses downgrade until its rows are removed.
+            connection.execute(text("TRUNCATE admin_audit.entries"))
+            connection.execute(text(
+                "UPDATE admin_audit.chain_state SET last_sequence_id = 0, last_hash = repeat('0', 64)"
+            ))
         command.downgrade(alembic, "base")
         engine.dispose()
 

@@ -60,10 +60,24 @@ const invitationManagement: Record<AppLocale, [title: string, open: string]> = {
   zh: ["邀请管理", "管理邀请"],
 };
 
+const recoveryVerification: Record<AppLocale, [action: string, done: string]> = {
+  en: ["Verify passkey to issue recovery codes", "Key verified. Complete the host operation within five minutes."],
+  gl: ["Verificar a chave para emitir códigos de recuperación", "Chave verificada. Completa a operación no servidor en cinco minutos."],
+  es: ["Verificar la passkey para crear códigos de recuperación", "Passkey verificada. Completa la operación en el servidor en cinco minutos."],
+  pt: ["Verificar a chave para emitir códigos de recuperação", "Chave verificada. Conclui a operação no servidor em cinco minutos."],
+  ca: ["Verifica la clau per crear codis de recuperació", "Clau verificada. Completa l’operació al servidor en cinc minuts."],
+  it: ["Verifica la passkey per creare i codici di recupero", "Chiave verificata. Completa l’operazione sul server entro cinque minuti."],
+  fr: ["Vérifier la clé pour créer des codes de récupération", "Clé vérifiée. Terminez l’opération sur le serveur dans les cinq minutes."],
+  eu: ["Egiaztatu gakoa berreskuratze-kodeak sortzeko", "Gakoa egiaztatu da. Osatu zerbitzariko eragiketa bost minutuan."],
+  oc: ["Verificar era clau entà crear còdis de recuperacion", "Clau verificada. Acaba era operacion en servidor en cinc menutes."],
+  zh: ["验证通行密钥以创建恢复代码", "密钥已验证。请在五分钟内完成服务器操作。"],
+};
+
 export default function AdminAccessPage() {
   const { locale, t } = useLocale();
   const words = copy[locale];
   const invitationWords = invitationCopy[locale];
+  const [verifyRecovery, recoveryVerifiedText] = recoveryVerification[locale];
   const [invitationHeading, manageInvitations] = invitationManagement[locale];
   const invitationText = authenticatedCopy(locale);
   const [options, setOptions] = useState<Awaited<ReturnType<typeof serverApi.adminOptions>> | null>(null);
@@ -78,12 +92,19 @@ export default function AdminAccessPage() {
   const [invitationRevoked, setInvitationRevoked] = useState(false);
   const [createdInvitation, setCreatedInvitation] = useState<CreatedAdminAccountInvitation | null>(null);
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
+  const [recoveryVerifiedUntil, setRecoveryVerifiedUntil] = useState<number | null>(null);
 
   useEffect(() => {
     if (!expires) return;
     const timer = window.setTimeout(clearSession, Math.max(0, Date.parse(expires) - Date.now()));
     return () => window.clearTimeout(timer);
   }, [expires]);
+
+  useEffect(() => {
+    if (recoveryVerifiedUntil === null) return;
+    const timer = window.setTimeout(() => setRecoveryVerifiedUntil(null), Math.max(0, recoveryVerifiedUntil - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [recoveryVerifiedUntil]);
 
   useEffect(() => {
     function clearRestoredPage(event: PageTransitionEvent) {
@@ -99,6 +120,7 @@ export default function AdminAccessPage() {
     setSecurityIpRevealEnabled(false);
     setCreatedInvitation(null);
     setCopyStatus(null);
+    setRecoveryVerifiedUntil(null);
   }
 
   async function checkSession() {
@@ -208,6 +230,16 @@ export default function AdminAccessPage() {
     {registered && <p className="server-message success" role="status">{words.registered}</p>}
     {expires && <p role="status">{words.expires} {new Date(expires).toLocaleTimeString(intlLocale(locale))}</p>}
     {expires && <div className="server-admin-sections">
+      {supported && <div className="server-form">
+        <button type="button" disabled={busy} onClick={() => {
+          setRecoveryVerifiedUntil(null);
+          void runSessionAction(async () => {
+            await verifyWithKey();
+            setRecoveryVerifiedUntil(Date.now() + 5 * 60 * 1000);
+          });
+        }}>{verifyRecovery}</button>
+        {recoveryVerifiedUntil !== null && <p role="status">{recoveryVerifiedText}</p>}
+      </div>}
       <AdminServiceHealth busy={busy} run={runSessionAction} />
       <AdminStorageCapacityView busy={busy} run={runSessionAction} />
       <AdminAccountDirectory busy={busy} run={runSessionAction}

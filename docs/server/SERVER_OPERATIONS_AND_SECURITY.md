@@ -1825,14 +1825,46 @@ including those unused when the backup was made, and reapplies the runtime
 denial before returning. Do not retain restored codes for later use. A downgrade
 through `0034` refuses to discard a nonempty table; an application rollback is
 not permission to erase recovery records or downgrade the schema. Recovery
-issuance and emergency procedures must be implemented and accepted separately.
+issuance and emergency procedures require separate operational acceptance.
 For snapshots from before `0034`, restore verification compares the tables in
 the restored schema with the encrypted manifest; it does not require the new
 table to exist before the restored database is subsequently migrated.
 
 Migration `0035_admin_recovery_state` adds host-only issuance and recovery state.
 Restore removes that state and denies runtime access before service resumes;
-downgrade refuses to discard it while populated. It enables no recovery command.
+downgrade refuses to discard it while populated.
+
+For offline recovery issuance, the administrator must already have a registered
+passkey and an active platform session. Start the `platform-admin` service with
+entrypoint `bookpile-platform-recovery` and the `issue` action, using a unique
+container name. Confirm the exact operation on the host. Enter a chosen file
+passphrase privately; the command prints only the encrypted file path and a
+non-secret reference. The file lives in an operator-only tmpfs and expires after
+30 minutes; it is also removed when the container exits. No plaintext codes are
+written on the host.
+
+While that command waits, use a separate connection to stream the ciphertext from
+the running container with `docker exec` and `cat` over SSH into an exclusively
+created file on the operator's computer. Docker does not support `docker cp`
+from a tmpfs mount. Verify the transferred file opens with an independent, trusted
+Windows `age` executable, then make the identical paper copy privately. Do not
+paste codes or the passphrase into evidence. In the admin panel select the
+recovery-code passkey verification, then confirm both copies using the displayed
+reference and enter the independent-email code in the host prompt. The command
+activates the new set only if the passkey verification and email remain valid.
+If the connection drops after activation, the audited `status` action reports
+the active issuance reference without revealing codes. An unconfirmed file is
+not an active set.
+
+The host `recover` action checks the independent email before requesting one
+recovery code. The same email code is required again when registering the new
+passkey in the browser. `reissue` requires the reference of the incomplete
+recovery and sends a fresh email without consuming another recovery code.
+`emergency` is a separate explicit host action for loss of both passkey and
+codes; it uses the independent email and invalidates every old recovery code.
+Each action requires its exact typed confirmation, an active verified account,
+the explicit platform assignment and immutable audit. These actions must be
+rehearsed with synthetic identities and separately authorized before live use.
 
 Sign into the target account normally and open `/admin-access` on the approved
 origin in a current browser. If already signed in, first reload the ordinary

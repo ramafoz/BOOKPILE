@@ -178,6 +178,21 @@ def test_activation_rejects_expired_email_without_changing_codes(session, recove
     assert session.scalar(select(PlatformAdminRecoveryCode.code_hash)) == sha256(bytes.fromhex(code)).digest()
 
 
+def test_activation_rejects_revoked_normal_session(session, recovery_setup):
+    request, code, _audit = recovery_setup
+    access = session.get(PlatformAdminAccess, request.target)
+    session.get(UserSession, access.parent_session_id).revoked_at = datetime.now(UTC)
+    session.commit()
+    material = EncryptedRecoveryMaterial(request.reference, b"synthetic ciphertext",
+                                         tuple(sha256(bytes([i]) * 16).digest() for i in range(10)))
+    assert not _activate_confirmed_material(
+        session.get_bind(), request, operator_email="independent@example.test", material=material,
+        confirmation_expires_at=datetime.now(UTC) + timedelta(minutes=10),
+    )
+    session.expire_all()
+    assert session.scalar(select(PlatformAdminRecoveryCode.code_hash)) == sha256(bytes.fromhex(code)).digest()
+
+
 def test_emergency_invalidates_all_codes_and_requires_independent_mailbox(session, recovery_setup):
     request, code, audit = recovery_setup
     arguments = dict(confirmation="synthetic-mail-confirmation", expires_at=datetime.now(UTC) + timedelta(minutes=10))
