@@ -1464,6 +1464,13 @@ assignment stays in place for the remaining console rehearsals.
   manipulation.
 - [ ] Complete keyboard, screen-reader, mobile and browser acceptance without
   weakening the authentication boundary.
+  On 2026-12-11 the operator confirmed that the previously discussed panel
+  checks using keyboard and Windows Narrator, and passkey use in a Windows
+  browser and on mobile, have already been performed. The dated evidence below
+  records the specific earlier observations; the operator's clarification does
+  not establish additional browser versions, device combinations or a complete
+  release-wide accessibility matrix. Do not request repetition of these
+  confirmed checks merely because this criterion remains open.
   The 2026-12-09 staging invitation rehearsal displayed a generic red error
   after a user-cancelled passkey prompt. The operator accepted this feedback
   for the administrator-only console on the same date; no message change is
@@ -1713,6 +1720,9 @@ This section is a **production blocker**.
   separate notice. The initial two reactivation attempts returned HTTP `409`
   after successful passkey verification and separate code requests. The third
   attempt succeeded. The specific cause of the conflicts remains unresolved.
+  On 2026-12-11 the operator chose not to prioritize investigation of these
+  internal-console observations now. This does not establish their cause or
+  close the broader account-journey acceptance criterion.
   The resend cooldown and sign-in link target were checked automatically.
   The operator confirmed that the staging audit verifier completed with
   `Result=success` and `ExecMainStatus=0` after the rehearsal.
@@ -1915,9 +1925,9 @@ phase 1 authorization-only PR.
 Complete [A4](#a4--allowed-console-capabilities)'s prohibited-capability review
 and the remaining A5 keyboard, screen-reader, mobile and browser journeys.
 Rehearse enrolment, normal operation, emergency revocation and audit
-verification in staging using the runbook. Revisit the unresolved reactivation
-`409` observations recorded in section 11; do not infer their cause from the
-later successful attempt. Keep automatic test results separate from browser
+verification in staging using the runbook. The operator has deferred immediate
+investigation of the unresolved reactivation `409` observations in section 11;
+do not infer their cause from the later successful attempt. Keep automatic test results separate from browser
 and installed-host evidence. Retain the temporary staging assignment until
 the panel rehearsals finish, then perform the explicitly authorized runbook
 closeout. Exit requires the remaining section 6 criteria, not merely green CI.
