@@ -202,4 +202,3 @@ Those observations are compatible with one external name-resolution incident
 affecting both public access and the object-store dependency, but do not prove a
 single cause. Service recovered without application changes and subsequent
 readiness and normal use passed.
-

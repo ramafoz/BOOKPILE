@@ -348,4 +348,3 @@ assignment stays in place for the remaining console rehearsals.
   [staging operational-health rehearsal](../BOOKPILE_MASTER_WORK_PLAN.md#staging-operational-health-rehearsal)
   covered the mobile view with live reports. Screen-reader and wider keyboard
   and device coverage remain open.
-
