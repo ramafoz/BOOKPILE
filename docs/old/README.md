@@ -16,7 +16,8 @@ Notable snapshots include:
 
 - [`2026-12-11-defensive-evidence.md`](2026-12-11-defensive-evidence.md),
   [`2026-12-11-d6-evidence.md`](2026-12-11-d6-evidence.md) and
-  [`2026-12-11-admin-console-evidence.md`](2026-12-11-admin-console-evidence.md)
+  [`2026-12-11-admin-console-evidence.md`](2026-12-11-admin-console-evidence.md),
+  plus [`2026-12-11-owner-viewer-evidence.md`](2026-12-11-owner-viewer-evidence.md)
   — historical staging and implementation observations moved out of the
   master plan; current acceptance remains in that plan.
 - [`CONTEXT-original-conversation.txt`](CONTEXT-original-conversation.txt) — the
