@@ -10,6 +10,8 @@ import pytest
 from botocore.awsrequest import AWSResponse
 from botocore.exceptions import ClientError
 from pydantic import SecretStr
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 from urllib3.response import HTTPResponse
 
 from bookpile_server.backup_crypto import BackupIntegrityError, decrypt_file, encrypt_file
@@ -22,6 +24,7 @@ from bookpile_server.config import (
 )
 from bookpile_server.cover_storage import FilesystemCoverStorage
 from bookpile_server.operational_backup import OperationalBackupService, PostgresTools
+from bookpile_server.models import Base
 from bookpile_server.private_object_operations import ExpectedPrivateObject
 
 
@@ -330,7 +333,7 @@ def object_entry(key: str, content: bytes) -> ExpectedPrivateObject:
     return ExpectedPrivateObject(key, len(content), sha256(content).hexdigest())
 
 
-def create_snapshot(tmp_path: Path, *, now: datetime | None = None):
+def create_snapshot(tmp_path: Path, *, now: datetime | None = None, counts: dict[str, int] | None = None):
     repository = MemoryRepository()
     source = FilesystemCoverStorage(tmp_path / "source")
     source.put("covers/a.webp", b"cover-a")
@@ -345,7 +348,7 @@ def create_snapshot(tmp_path: Path, *, now: datetime | None = None):
         create_database_dump=dump,
         source_objects=source,
         expected_objects=expected,
-        table_counts={"books": 2, "users": 1},
+        table_counts=counts if counts is not None else {"books": 2, "users": 1},
         schema_revision="0021_email_outbox",
         deployment_revision="git-test",
         now=now,
@@ -502,6 +505,23 @@ def test_s3_retention_keeps_completion_version_as_retry_anchor(tmp_path: Path) -
     assert client.versions == []
 
 
+def test_restored_schema_counts_omit_tables_added_after_snapshot():
+    engine = create_engine("sqlite://")
+    try:
+        Base.metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE alembic_version (version_num varchar(32))"))
+            connection.execute(text("DROP TABLE platform_admin_recovery_codes"))
+            counts = backup_cli.table_counts(connection, restored_schema=True)
+            assert "platform_admin_recovery_codes" not in counts
+            assert "users" in counts
+            # Normal backup creation must still reject an unmigrated schema.
+            with pytest.raises(OperationalError, match="platform_admin_recovery_codes"):
+                backup_cli.table_counts(connection)
+    finally:
+        engine.dispose()
+
+
 def test_full_restore_verifies_before_database_restore(tmp_path: Path) -> None:
     service, _, result = create_snapshot(tmp_path)
     target = FilesystemCoverStorage(tmp_path / "restore-target")
@@ -517,6 +537,34 @@ def test_full_restore_verifies_before_database_restore(tmp_path: Path) -> None:
 
     assert calls == [b"postgres-custom-dump"]
     assert manifest["schema_revision"] == "0021_email_outbox"
+
+
+@pytest.mark.parametrize("remaining_codes,remaining_confirmations,books,accepted", [
+    (0, 0, 2, True), (1, 0, 2, False), (0, 1, 2, False), (0, 0, 1, False),
+])
+def test_restore_requires_authorization_records_cleared_and_other_counts_unchanged(
+    tmp_path, remaining_codes, remaining_confirmations, books, accepted,
+):
+    counts = {"books": 2, "users": 1, "platform_admin_recovery_codes": 3,
+              "platform_account_confirmations": 1}
+    service, _, result = create_snapshot(tmp_path, counts=counts)
+    target = FilesystemCoverStorage(tmp_path / "restore-target")
+
+    def restore():
+        return service.restore(
+            result.backup_id, target_objects=target, ensure_database_empty=lambda: None,
+            restore_database=lambda _path: None,
+            read_table_counts=lambda: {**counts, "books": books,
+                                      "platform_admin_recovery_codes": remaining_codes,
+                                      "platform_account_confirmations": remaining_confirmations},
+        )
+
+    if accepted:
+        assert restore()["table_counts"] == counts  # Original evidence stays unchanged.
+    else:
+        with pytest.raises(RuntimeError, match="table counts"):
+            restore()
+        assert list(target.iter_objects()) == []
 
 
 def test_failed_database_restore_removes_objects_written_to_target(tmp_path: Path) -> None:

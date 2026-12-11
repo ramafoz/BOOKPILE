@@ -1817,6 +1817,19 @@ through `0027_platform_admin_access` refuses to discard populated admin access
 data. A restored snapshot preserves registered keys and discards pending
 confirmations, challenges, sessions and reverifications.
 
+Migration `0034_admin_recovery_storage` adds an initially empty, host-only
+recovery-code digest table. It grants no access to the web runtime and enables
+no issuance or recovery command. Revoking a platform assignment removes its
+recovery records. The restore procedure deletes all records from this table,
+including those unused when the backup was made, and reapplies the runtime
+denial before returning. Do not retain restored codes for later use. A downgrade
+through `0034` refuses to discard a nonempty table; an application rollback is
+not permission to erase recovery records or downgrade the schema. Recovery
+issuance and emergency procedures must be implemented and accepted separately.
+For snapshots from before `0034`, restore verification compares the tables in
+the restored schema with the encrypted manifest; it does not require the new
+table to exist before the restored database is subsequently migrated.
+
 Sign into the target account normally and open `/admin-access` on the approved
 origin in a current browser. If already signed in, first reload the ordinary
 app to obtain the page cookie from the current-account request. Caddy checks

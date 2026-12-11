@@ -129,6 +129,31 @@ class PlatformRole(Base):
     role: Mapped[str] = mapped_column(String(16), primary_key=True)
 
 
+class PlatformAdminRecoveryCode(Base):
+    """Host-only storage foundation; no issuance or recovery flow is enabled."""
+
+    __tablename__ = "platform_admin_recovery_codes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "role"], ["platform_roles.user_id", "platform_roles.role"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("length(code_hash) = 32", name="ck_admin_recovery_hash_length"),
+        CheckConstraint(
+            "consumed_at IS NULL OR consumed_at >= created_at",
+            name="ck_admin_recovery_consumed_at",
+        ),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
+    role: Mapped[str] = mapped_column(String(16), server_default="SYSTEM_ADMIN")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class PlatformAdminAccess(Base):
     __tablename__ = "platform_admin_access"
     __table_args__ = (
