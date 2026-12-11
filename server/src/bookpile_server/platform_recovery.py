@@ -40,6 +40,14 @@ def _record_recovery_attempt(engine: Engine, request: RecoveryRequest, *, operat
         ).with_for_update()) if user else None
         eligible = bool(user and role and user.state == "active" and user.email_verified_at is not None
                         and user.email.casefold() != operator_email.casefold())
+        state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True) if eligible else None
+        now = datetime.now(UTC)
+        if state and state.email_blocked_until:
+            if now < utc_value(state.email_blocked_until):
+                eligible = False
+            else:
+                state.email_failed_attempts = 0
+                state.email_blocked_until = None
         append_in_transaction(session.connection(), AuditAppend(
             operator_id=request.operator, action="platform_admin.recovery_attempt",
             target_id=str(request.target), reason=request.reason,
@@ -48,10 +56,29 @@ def _record_recovery_attempt(engine: Engine, request: RecoveryRequest, *, operat
     return eligible
 
 
-def _record_recovery_failure(engine: Engine, request: RecoveryRequest) -> None:
+def _record_recovery_failure(engine: Engine, request: RecoveryRequest, *, wrong_email: bool = False) -> None:
     """Record a failed host confirmation without storing a secret."""
-    with engine.begin() as connection:
-        append_in_transaction(connection, AuditAppend(
+    with Session(engine) as session, session.begin():
+        if wrong_email:
+            user = session.scalar(select(User).where(User.id == request.target).with_for_update())
+            role = session.scalar(select(PlatformRole).where(
+                PlatformRole.user_id == request.target, PlatformRole.role == "SYSTEM_ADMIN"
+            ).with_for_update()) if user else None
+            if role:
+                state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True)
+                if state is None:
+                    state = PlatformAdminRecoveryState(user_id=request.target, email_failed_attempts=0)
+                    session.add(state)
+                    session.flush()
+                now = datetime.now(UTC)
+                if not state.email_blocked_until or now >= utc_value(state.email_blocked_until):
+                    if state.email_blocked_until:
+                        state.email_failed_attempts = 0
+                        state.email_blocked_until = None
+                    state.email_failed_attempts += 1
+                    if state.email_failed_attempts >= 5:
+                        state.email_blocked_until = now + timedelta(minutes=15)
+        append_in_transaction(session.connection(), AuditAppend(
             operator_id=request.operator, action="platform_admin.recovery_confirmation",
             target_id=str(request.target), reason=request.reason,
             correlation_id=str(request.reference), result="failed",
@@ -85,6 +112,10 @@ def _code_digest(value: str) -> bytes | None:
     return sha256(raw).digest() if len(raw) == 16 else None
 
 
+def _email_blocked(state: PlatformAdminRecoveryState | None, now: datetime) -> bool:
+    return bool(state and state.email_blocked_until and now < utc_value(state.email_blocked_until))
+
+
 def _activate_confirmed_material(
     engine: Engine, request: RecoveryRequest, *, operator_email: str,
     material: EncryptedRecoveryMaterial, confirmation_expires_at: datetime,
@@ -106,6 +137,7 @@ def _activate_confirmed_material(
         eligible = bool(user and role and user.state == "active" and user.email_verified_at is not None
                         and user.email.casefold() != operator_email.casefold())
         access = session.get(PlatformAdminAccess, request.target, with_for_update=True) if eligible else None
+        state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True) if access else None
         parent = session.get(UserSession, access.parent_session_id, with_for_update=True) if access and access.parent_session_id else None
         now = datetime.now(UTC)
         authorized = bool(
@@ -117,9 +149,9 @@ def _activate_confirmed_material(
             and parent and parent.user_id == request.target and parent.revoked_at is None
             and now < utc_value(parent.expires_at) and now < utc_value(parent.absolute_expires_at)
             and now < utc_value(confirmation_expires_at)
+            and not _email_blocked(state, now)
         )
         if authorized:
-            state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True)
             if state is None:
                 state = PlatformAdminRecoveryState(user_id=request.target, failed_attempts=0)
                 session.add(state)
@@ -130,6 +162,8 @@ def _activate_confirmed_material(
             state.pending_recovery = None
             state.failed_attempts = 0
             state.blocked_until = None
+            state.email_failed_attempts = 0
+            state.email_blocked_until = None
             access.step_up_session_hash = access.step_up_verified_at = None
             access.step_up_challenge = access.step_up_challenge_expires_at = None
             session.flush()
@@ -169,7 +203,11 @@ def _recover_with_confirmed_email(
         now = datetime.now(UTC)
         blocked = bool(state and state.blocked_until and now < utc_value(state.blocked_until))
         candidate = None
-        confirmed = bool(confirmation and utc_value(expires_at) > datetime.now(UTC))
+        confirmed = bool(confirmation and utc_value(expires_at) > datetime.now(UTC)
+                         and not _email_blocked(state, now))
+        if state and confirmed:
+            state.email_failed_attempts = 0
+            state.email_blocked_until = None
         if access and state and not blocked and confirmed and digest:
             candidate = session.get(PlatformAdminRecoveryCode, (request.target, digest), with_for_update=True)
         changed = bool(candidate and candidate.consumed_at is None and access.credential_id is not None
@@ -181,6 +219,8 @@ def _recover_with_confirmed_email(
             state.pending_recovery = request.reference
             access.credential_id = access.public_key = access.sign_count = None
             access.challenge = access.challenge_session_id = access.challenge_expires_at = None
+            state.email_failed_attempts = 0
+            state.email_blocked_until = None
             access.session_hash = access.csrf_hash = access.parent_session_id = None
             access.last_active_at = access.absolute_expires_at = None
             access.step_up_session_hash = access.step_up_verified_at = None
@@ -191,7 +231,7 @@ def _recover_with_confirmed_email(
                 PlatformAccountConfirmation.operator_id == request.target
             ))
         elif (state and not blocked and access and access.credential_id is not None
-              and confirmation and utc_value(expires_at) > datetime.now(UTC)
+              and confirmation and utc_value(expires_at) > datetime.now(UTC) and not _email_blocked(state, now)
               and (candidate is None or candidate.consumed_at is not None)):
             if state.blocked_until and now >= utc_value(state.blocked_until):
                 state.failed_attempts = 0
@@ -227,11 +267,14 @@ def _reissue_confirmed_email(
         state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True) if access else None
         changed = bool(access and access.credential_id is None and state
                        and state.pending_recovery == request.reference and confirmation
-                       and utc_value(expires_at) > datetime.now(UTC))
+                       and utc_value(expires_at) > datetime.now(UTC)
+                       and not _email_blocked(state, datetime.now(UTC)))
         if changed:
             access.bootstrap_hash = hash_session_secret(confirmation)
             access.bootstrap_expires_at = expires_at
             access.challenge = access.challenge_session_id = access.challenge_expires_at = None
+            state.email_failed_attempts = 0
+            state.email_blocked_until = None
         append_in_transaction(session.connection(), AuditAppend(
             operator_id=request.operator, action="platform_admin.reissue_recovery_confirmation",
             target_id=str(request.target), reason=request.reason,
@@ -259,7 +302,8 @@ def _emergency_with_confirmed_email(
         access = session.get(PlatformAdminAccess, request.target, with_for_update=True) if eligible else None
         state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True) if access else None
         changed = bool(access and access.credential_id is not None and confirmation
-                       and utc_value(expires_at) > datetime.now(UTC))
+                       and utc_value(expires_at) > datetime.now(UTC)
+                       and not _email_blocked(state, datetime.now(UTC)))
         if changed:
             if state is None:
                 state = PlatformAdminRecoveryState(user_id=request.target, failed_attempts=0)
@@ -268,6 +312,8 @@ def _emergency_with_confirmed_email(
             state.active_issuance = None
             state.failed_attempts = 0
             state.blocked_until = None
+            state.email_failed_attempts = 0
+            state.email_blocked_until = None
             session.execute(delete(PlatformAdminRecoveryCode).where(
                 PlatformAdminRecoveryCode.user_id == request.target
             ))

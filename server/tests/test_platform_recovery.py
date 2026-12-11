@@ -12,7 +12,7 @@ from bookpile_server.models import (
 )
 from bookpile_server.platform_recovery import (
     RecoveryRequest, _activate_confirmed_material, _emergency_with_confirmed_email,
-    _recover_with_confirmed_email, _reissue_confirmed_email,
+    _record_recovery_attempt, _record_recovery_failure, _recover_with_confirmed_email, _reissue_confirmed_email,
 )
 from bookpile_server.recovery_material import EncryptedRecoveryMaterial
 from bookpile_server.services.auth import hash_session_secret
@@ -72,6 +72,11 @@ def test_recovery_consumes_code_resets_access_and_binds_confirmation(session, re
     assert audit[-1].result == "succeeded"
     assert code not in repr(audit[-1])
     assert not recover(session, request, code)
+    session.expire_all()
+    access = session.get(PlatformAdminAccess, request.target)
+    access.credential_id = b"replacement-key"
+    session.commit()
+    assert not recover(session, request, code)
 
 
 def test_five_wrong_codes_pause_without_consuming_a_valid_code(session, recovery_setup):
@@ -88,6 +93,35 @@ def test_five_wrong_codes_pause_without_consuming_a_valid_code(session, recovery
     session.commit()
     assert recover(session, request, code)
     assert len(audit) == 7
+
+
+def test_five_wrong_email_confirmations_pause_new_attempts(session, recovery_setup):
+    request, code, _audit = recovery_setup
+    for _ in range(5):
+        assert _record_recovery_attempt(session.get_bind(), request, operator_email="independent@example.test")
+        _record_recovery_failure(session.get_bind(), request, wrong_email=True)
+    assert not _record_recovery_attempt(session.get_bind(), request, operator_email="independent@example.test")
+    assert not recover(session, request, code)  # A previously sent confirmation cannot bypass the pause.
+    session.expire_all()
+    state = session.get(PlatformAdminRecoveryState, request.target)
+    assert state.email_failed_attempts == 5
+    blocked_until = state.email_blocked_until
+    _record_recovery_failure(session.get_bind(), request, wrong_email=True)
+    session.expire_all()
+    state = session.get(PlatformAdminRecoveryState, request.target)
+    assert state.email_blocked_until == blocked_until
+    assert session.scalar(select(PlatformAdminRecoveryCode)).consumed_at is None
+    state.email_blocked_until = datetime.now(UTC) - timedelta(seconds=1)
+    session.commit()
+    assert _record_recovery_attempt(session.get_bind(), request, operator_email="independent@example.test")
+
+
+def test_email_delivery_failure_does_not_count_as_wrong_confirmation(session, recovery_setup):
+    request, _code, audit = recovery_setup
+    _record_recovery_failure(session.get_bind(), request)
+    session.expire_all()
+    assert session.get(PlatformAdminRecoveryState, request.target) is None
+    assert audit[-1].result == "failed"
 
 
 def test_expired_confirmation_neither_consumes_nor_counts_code(session, recovery_setup):
@@ -130,6 +164,25 @@ def test_reissue_only_continues_the_same_incomplete_recovery(session, recovery_s
     access.credential_id = b"replacement-key"
     session.commit()
     assert not _reissue_confirmed_email(session.get_bind(), request, **arguments)
+
+
+def test_reissue_audit_failure_preserves_previous_confirmation(session, recovery_setup, monkeypatch):
+    request, code, _audit = recovery_setup
+    assert recover(session, request, code)
+
+    def fail_audit(_connection, _entry):
+        raise RuntimeError("synthetic audit failure")
+
+    monkeypatch.setattr("bookpile_server.platform_recovery.append_in_transaction", fail_audit)
+    with pytest.raises(RuntimeError, match="synthetic audit failure"):
+        _reissue_confirmed_email(
+            session.get_bind(), request, operator_email="independent@example.test",
+            confirmation="new-synthetic-confirmation", expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        )
+    session.expire_all()
+    assert session.get(PlatformAdminAccess, request.target).bootstrap_hash == hash_session_secret(
+        "synthetic-mail-confirmation"
+    )
 
 
 def test_activation_replaces_codes_only_with_current_stepup_and_audit(session, recovery_setup):

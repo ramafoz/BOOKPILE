@@ -18,11 +18,14 @@ def upgrade() -> None:
         sa.Column("active_issuance", sa.Uuid()),
         sa.Column("failed_attempts", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("blocked_until", sa.DateTime(timezone=True)),
+        sa.Column("email_failed_attempts", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("email_blocked_until", sa.DateTime(timezone=True)),
         sa.Column("pending_recovery", sa.Uuid()),
         sa.ForeignKeyConstraint(
             ["user_id", "role"], ["platform_roles.user_id", "platform_roles.role"], ondelete="CASCADE"
         ),
         sa.CheckConstraint("failed_attempts >= 0 AND failed_attempts <= 5", name="ck_admin_recovery_attempts"),
+        sa.CheckConstraint("email_failed_attempts >= 0 AND email_failed_attempts <= 5", name="ck_admin_recovery_email_attempts"),
     )
     op.execute("REVOKE ALL ON public.platform_admin_recovery_state FROM PUBLIC, bookpile_runtime")
     op.execute("""

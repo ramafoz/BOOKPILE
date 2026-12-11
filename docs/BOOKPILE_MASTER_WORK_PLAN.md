@@ -218,7 +218,7 @@ This entire section is a **production blocker**.
 - [ ] Provide one-time hashed recovery codes generated at enrolment and require
   offline custody; one operator email confirms and warns of recovery. Code use
   is single-use and audited; no additional failure notice is required.
-  Storage and internal recovery transactions exist; operator workflows and acceptance remain open.
+  The host workflow is implemented; security review and staging acceptance remain open.
 - [x] Admin sessions use separate protected cookies with idle and absolute expiry.
   [Evidence](old/2026-12-11-completed-work-evidence.md#completed-68).
 - [x] The admin page requires an eligible account and explicit platform assignment.

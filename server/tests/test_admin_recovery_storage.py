@@ -73,3 +73,6 @@ def test_recovery_state_requires_role_and_bounds_failed_attempts(session, admini
         with pytest.raises(IntegrityError), session.begin_nested():
             session.add(PlatformAdminRecoveryState(user_id=administrator, failed_attempts=attempts))
             session.flush()
+        with pytest.raises(IntegrityError), session.begin_nested():
+            session.add(PlatformAdminRecoveryState(user_id=administrator, email_failed_attempts=attempts))
+            session.flush()

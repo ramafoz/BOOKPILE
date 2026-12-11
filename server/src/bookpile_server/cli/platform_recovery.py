@@ -32,6 +32,22 @@ TRANSFER_DIRECTORY = Path("/run/bookpile-recovery")
 TRANSFER_LIFETIME_SECONDS = 1800
 
 
+def _is_tmpfs_mount(mountinfo: str, directory: Path) -> bool:
+    """Require the transfer directory itself to be an ephemeral Linux mount."""
+    mount_type = None
+    for line in mountinfo.splitlines():
+        before, separator, after = line.partition(" - ")
+        fields = before.split()
+        if separator and len(fields) >= 5 and fields[4] == str(directory):
+            mount_type = after.split()[0] if after.split() else None
+    return mount_type == "tmpfs"
+
+
+def _require_transfer_mount() -> None:
+    if not _is_tmpfs_mount(Path("/proc/self/mountinfo").read_text(), TRANSFER_DIRECTORY):
+        raise ValueError("An ephemeral private transfer mount is required")
+
+
 def _arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("issue", "recover", "reissue", "emergency", "status"))
@@ -101,6 +117,7 @@ def _configure():
 
 
 def _issue(args, environment, operator_email, engine, sender) -> bool:
+    _require_transfer_mount()
     password = _secret("Passphrase for the encrypted recovery file: ")
     repeated = _secret("Repeat the file passphrase: ")
     if not password.strip() or not compare_digest(password.encode(), repeated.encode()):
@@ -138,7 +155,7 @@ def _issue(args, environment, operator_email, engine, sender) -> bool:
             return False
         confirmed = _confirm_recovery_email(request, environment, operator_email, sender, issue=True)
         if confirmed is None:
-            _record_recovery_failure(engine, request)
+            _record_recovery_failure(engine, request, wrong_email=True)
             return False
         if expired.is_set():
             _record_recovery_failure(engine, request)
@@ -184,7 +201,7 @@ def main() -> int:
                 _record_recovery_failure(engine, request)
                 raise
             if confirmed is None:
-                _record_recovery_failure(engine, request)
+                _record_recovery_failure(engine, request, wrong_email=True)
                 return 1
             code, deadline = confirmed
             if args.action == "recover":

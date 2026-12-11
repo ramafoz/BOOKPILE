@@ -45,6 +45,7 @@ def test_issue_never_activates_until_both_copies_confirmed(monkeypatch, tmp_path
                                          tuple(sha256(bytes([i]) * 16).digest() for i in range(10)))
     args = SimpleNamespace(user_id=uuid4(), operator="operator", reason="bootstrap")
     calls = []
+    monkeypatch.setattr(cli, "_require_transfer_mount", lambda: None)
     monkeypatch.setattr(cli, "TRANSFER_DIRECTORY", tmp_path)
     monkeypatch.setattr(cli, "_secret", lambda _: "synthetic passphrase")
     monkeypatch.setattr(cli, "create_recovery_material", lambda _: material)
@@ -70,6 +71,7 @@ def test_issue_activates_only_after_copies_and_email(monkeypatch, tmp_path):
                                          tuple(sha256(bytes([i]) * 16).digest() for i in range(10)))
     args = SimpleNamespace(user_id=uuid4(), operator="operator", reason="bootstrap")
     calls = []
+    monkeypatch.setattr(cli, "_require_transfer_mount", lambda: None)
     monkeypatch.setattr(cli, "TRANSFER_DIRECTORY", tmp_path)
     monkeypatch.setattr(cli, "_secret", lambda _: "synthetic passphrase")
     monkeypatch.setattr(cli, "create_recovery_material", lambda _: material)
@@ -103,3 +105,10 @@ def test_recovery_refuses_to_ask_for_code_if_email_confirmation_fails(monkeypatc
     monkeypatch.setattr(cli, "_secret", lambda _: calls.append("asked for recovery code"))
     assert cli.main() == 1
     assert calls == ["failure"]
+
+
+def test_transfer_mount_must_be_the_exact_tmpfs_path():
+    info = f"31 1 0:27 / {cli.TRANSFER_DIRECTORY} rw,nosuid - tmpfs tmpfs rw\n"
+    assert cli._is_tmpfs_mount(info, cli.TRANSFER_DIRECTORY)
+    assert not cli._is_tmpfs_mount(info.replace(" - tmpfs ", " - ext4 "), cli.TRANSFER_DIRECTORY)
+    assert not cli._is_tmpfs_mount(info.replace(f"{cli.TRANSFER_DIRECTORY} ", "/run "), cli.TRANSFER_DIRECTORY)
