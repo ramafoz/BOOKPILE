@@ -7,6 +7,9 @@ These instructions apply to the entire repository. A more deeply nested
 
 - `docs/BOOKPILE_MASTER_WORK_PLAN.md` is the sole authority for current work,
   status, blockers and release gates. Do not create a parallel roadmap.
+- `docs/BOOKPILE_MASTER_RULEBOOK.md` is the concise index of current product and
+  operational rules; the applicable ADR or specification remains normative
+  for its stated subject. Keep the index consistent with those sources.
 - Treat ADRs and specifications as normative only for their stated subject.
   Treat `docs/old/` as historical evidence, never as current status.
 - Verify claims against the current code and tests. Long-lived README material

@@ -4,6 +4,8 @@ Documentation has one status authority:
 
 - [BOOKPILE master work plan](BOOKPILE_MASTER_WORK_PLAN.md) — the only source
   for delivery status, pending work, release blockers and go/no-go gates.
+- [BOOKPILE master rulebook](BOOKPILE_MASTER_RULEBOOK.md) — a concise index of
+  current product and operational rules, with links to their detailed sources.
 
 Other documentation has a narrower role:
 
@@ -22,7 +24,7 @@ Other documentation has a narrower role:
   storage, email and security runbooks. They must not maintain independent
   pending-work lists.
 - [`old/`](old/README.md) contains historical plans, completed checklists,
-  superseded inventories and snapshots. Their checkboxes, progress
+  superseded inventories, staging evidence and snapshots. Their checkboxes, progress
   percentages, providers, quotas and dates are not current status.
 
 The repository root [README](../README.md) is the concise product and
