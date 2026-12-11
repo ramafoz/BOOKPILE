@@ -172,6 +172,8 @@ services:
     entrypoint: ["bookpile-platform-admin"]
     command: ["--help"]
     read_only: true
+    tmpfs:
+      - /run/bookpile-recovery:uid=10001,gid=10001,mode=0700
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
     networks: [backend, egress]

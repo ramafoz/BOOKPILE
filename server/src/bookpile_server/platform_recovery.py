@@ -31,6 +31,50 @@ class RecoveryRequest:
     reference: UUID
 
 
+def _record_recovery_attempt(engine: Engine, request: RecoveryRequest, *, operator_email: str) -> bool:
+    """Record an eligible host attempt before sending a confirmation email."""
+    with Session(engine) as session, session.begin():
+        user = session.scalar(select(User).where(User.id == request.target).with_for_update())
+        role = session.scalar(select(PlatformRole).where(
+            PlatformRole.user_id == request.target, PlatformRole.role == "SYSTEM_ADMIN"
+        ).with_for_update()) if user else None
+        eligible = bool(user and role and user.state == "active" and user.email_verified_at is not None
+                        and user.email.casefold() != operator_email.casefold())
+        append_in_transaction(session.connection(), AuditAppend(
+            operator_id=request.operator, action="platform_admin.recovery_attempt",
+            target_id=str(request.target), reason=request.reason,
+            correlation_id=str(request.reference), result="attempted" if eligible else "failed",
+        ))
+    return eligible
+
+
+def _record_recovery_failure(engine: Engine, request: RecoveryRequest) -> None:
+    """Record a failed host confirmation without storing a secret."""
+    with engine.begin() as connection:
+        append_in_transaction(connection, AuditAppend(
+            operator_id=request.operator, action="platform_admin.recovery_confirmation",
+            target_id=str(request.target), reason=request.reason,
+            correlation_id=str(request.reference), result="failed",
+        ))
+
+
+def _read_issuance_status(engine: Engine, request: RecoveryRequest) -> UUID | None:
+    """Audit and return the active non-secret issuance reference, if any."""
+    with Session(engine) as session, session.begin():
+        user = session.scalar(select(User).where(User.id == request.target).with_for_update())
+        role = session.scalar(select(PlatformRole).where(
+            PlatformRole.user_id == request.target, PlatformRole.role == "SYSTEM_ADMIN"
+        ).with_for_update()) if user else None
+        state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True) if role else None
+        reference = state.active_issuance if state else None
+        append_in_transaction(session.connection(), AuditAppend(
+            operator_id=request.operator, action="platform_admin.recovery_issuance_status",
+            target_id=str(request.target), reason=request.reason,
+            correlation_id=str(request.reference), result="succeeded" if role else "failed",
+        ))
+    return reference
+
+
 def _code_digest(value: str) -> bytes | None:
     if not isinstance(value, str) or len(value) != 32:
         return None
@@ -43,7 +87,7 @@ def _code_digest(value: str) -> bytes | None:
 
 def _activate_confirmed_material(
     engine: Engine, request: RecoveryRequest, *, operator_email: str,
-    material: EncryptedRecoveryMaterial,
+    material: EncryptedRecoveryMaterial, confirmation_expires_at: datetime,
 ) -> bool:
     """Activate a verified offline copy only after host email confirmation.
 
@@ -72,6 +116,7 @@ def _activate_confirmed_material(
             and access.absolute_expires_at and now < utc_value(access.absolute_expires_at)
             and parent and parent.user_id == request.target and parent.revoked_at is None
             and now < utc_value(parent.expires_at) and now < utc_value(parent.absolute_expires_at)
+            and now < utc_value(confirmation_expires_at)
         )
         if authorized:
             state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True)
@@ -189,6 +234,56 @@ def _reissue_confirmed_email(
             access.challenge = access.challenge_session_id = access.challenge_expires_at = None
         append_in_transaction(session.connection(), AuditAppend(
             operator_id=request.operator, action="platform_admin.reissue_recovery_confirmation",
+            target_id=str(request.target), reason=request.reason,
+            correlation_id=str(request.reference), result="succeeded" if changed else "failed",
+        ))
+    return changed
+
+
+def _emergency_with_confirmed_email(
+    engine: Engine, request: RecoveryRequest, *, operator_email: str,
+    confirmation: str, expires_at: datetime,
+) -> bool:
+    """Prepare emergency replacement after explicit host and email checks.
+
+    The private caller must confirm the independent email and explicit
+    emergency action before this transaction can be invoked.
+    """
+    with Session(engine) as session, session.begin():
+        user = session.scalar(select(User).where(User.id == request.target).with_for_update())
+        role = session.scalar(select(PlatformRole).where(
+            PlatformRole.user_id == request.target, PlatformRole.role == "SYSTEM_ADMIN"
+        ).with_for_update()) if user else None
+        eligible = bool(user and role and user.state == "active" and user.email_verified_at is not None
+                        and user.email.casefold() != operator_email.casefold())
+        access = session.get(PlatformAdminAccess, request.target, with_for_update=True) if eligible else None
+        state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True) if access else None
+        changed = bool(access and access.credential_id is not None and confirmation
+                       and utc_value(expires_at) > datetime.now(UTC))
+        if changed:
+            if state is None:
+                state = PlatformAdminRecoveryState(user_id=request.target, failed_attempts=0)
+                session.add(state)
+            state.pending_recovery = request.reference
+            state.active_issuance = None
+            state.failed_attempts = 0
+            state.blocked_until = None
+            session.execute(delete(PlatformAdminRecoveryCode).where(
+                PlatformAdminRecoveryCode.user_id == request.target
+            ))
+            session.execute(delete(PlatformAccountConfirmation).where(
+                PlatformAccountConfirmation.operator_id == request.target
+            ))
+            access.credential_id = access.public_key = access.sign_count = None
+            access.challenge = access.challenge_session_id = access.challenge_expires_at = None
+            access.session_hash = access.csrf_hash = access.parent_session_id = None
+            access.last_active_at = access.absolute_expires_at = None
+            access.step_up_session_hash = access.step_up_verified_at = None
+            access.step_up_challenge = access.step_up_challenge_expires_at = None
+            access.bootstrap_hash = hash_session_secret(confirmation)
+            access.bootstrap_expires_at = expires_at
+        append_in_transaction(session.connection(), AuditAppend(
+            operator_id=request.operator, action="platform_admin.emergency_recover_passkey",
             target_id=str(request.target), reason=request.reason,
             correlation_id=str(request.reference), result="succeeded" if changed else "failed",
         ))

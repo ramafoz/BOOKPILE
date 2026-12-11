@@ -43,6 +43,7 @@ bookpile-defensive-limits = "bookpile_server.cli.defensive_limits:main"
 bookpile-defensive-metrics = "bookpile_server.cli.defensive_metrics:main"
 bookpile-admin-audit = "bookpile_server.cli.admin_audit:main"
 bookpile-platform-admin = "bookpile_server.cli.platform_admin:main"
+bookpile-platform-recovery = "bookpile_server.cli.platform_recovery:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

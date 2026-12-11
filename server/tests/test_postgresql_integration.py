@@ -56,6 +56,7 @@ from bookpile_server.models import (
     PlatformAdminAccess,
     PlatformAdminRecoveryCode,
     PlatformAdminRecoveryState,
+    PlatformRole,
     PlatformAccountConfirmation,
     OperationLease,
     RateLimitBucket,
@@ -70,6 +71,7 @@ from bookpile_server.models import (
     VisualShelfLayout,
 )
 from bookpile_server.operational_backup import PostgresTools
+from bookpile_server.platform_recovery import RecoveryRequest, _recover_with_confirmed_email
 from bookpile_server.operational_backup import OperationalBackupService
 from bookpile_server.cli.operational_backup import table_counts
 from bookpile_server.repositories.account_actions import AccountActionRepository
@@ -111,6 +113,54 @@ from bookpile_server.services.storage_domain import InsufficientSharedCapacity
 
 TEST_DATABASE_URL = os.getenv("BOOKPILE_SERVER_TEST_DATABASE_URL")
 RESTORE_TEST_DATABASE_URL = os.getenv("BOOKPILE_SERVER_RESTORE_TEST_DATABASE_URL")
+
+
+@pytest.mark.skipif(not TEST_DATABASE_URL, reason="Disposable PostgreSQL database required")
+def test_postgresql_simultaneous_recovery_consumes_one_code(monkeypatch):
+    from hashlib import sha256
+
+    url = make_url(TEST_DATABASE_URL)
+    assert url.get_backend_name() == "postgresql" and (url.database or "").endswith("_test")
+    monkeypatch.setenv("BOOKPILE_SERVER_DATABASE_URL", TEST_DATABASE_URL)
+    engine = create_engine(url)
+    alembic = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(alembic, "head")
+    user_id = uuid4()
+    now = datetime.now(UTC)
+    code = bytes(range(16))
+    try:
+        with Session(engine) as session, session.begin():
+            session.add(User(id=user_id, username="recovery-race", email="race@example.test",
+                             password_hash="unused", state="active", email_verified_at=now))
+            session.flush()
+            session.add(PlatformRole(user_id=user_id, role="SYSTEM_ADMIN"))
+            session.flush()
+            session.add(PlatformAdminAccess(user_id=user_id, bootstrap_hash="a" * 64,
+                                            bootstrap_expires_at=now, credential_id=b"race-key",
+                                            public_key=b"race-public-key", sign_count=1))
+            session.add(PlatformAdminRecoveryCode(user_id=user_id, code_hash=sha256(code).digest()))
+        barrier = Barrier(2)
+
+        def attempt(_):
+            request = RecoveryRequest(user_id, "test-operator", "incident-response", uuid4())
+            barrier.wait()
+            return _recover_with_confirmed_email(
+                engine, request, operator_email="independent@example.test", confirmation="synthetic-mail-code",
+                expires_at=datetime.now(UTC) + timedelta(minutes=10), recovery_code=code.hex(),
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(attempt, range(2)))
+        assert sorted(results) == [False, True]
+        with Session(engine) as session:
+            assert session.get(PlatformAdminRecoveryCode, (user_id, sha256(code).digest())).consumed_at is not None
+            assert session.get(PlatformAdminAccess, user_id).credential_id is None
+            assert session.get(PlatformAdminRecoveryState, user_id).pending_recovery is not None
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+        command.downgrade(alembic, "base")
+        engine.dispose()
 
 
 @pytest.mark.skipif(not TEST_DATABASE_URL or not RESTORE_TEST_DATABASE_URL,

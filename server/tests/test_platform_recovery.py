@@ -11,7 +11,8 @@ from bookpile_server.models import (
     PlatformAdminAccess, PlatformAdminRecoveryCode, PlatformAdminRecoveryState, PlatformRole, User, UserSession,
 )
 from bookpile_server.platform_recovery import (
-    RecoveryRequest, _activate_confirmed_material, _recover_with_confirmed_email, _reissue_confirmed_email,
+    RecoveryRequest, _activate_confirmed_material, _emergency_with_confirmed_email,
+    _recover_with_confirmed_email, _reissue_confirmed_email,
 )
 from bookpile_server.recovery_material import EncryptedRecoveryMaterial
 from bookpile_server.services.auth import hash_session_secret
@@ -136,7 +137,7 @@ def test_activation_replaces_codes_only_with_current_stepup_and_audit(session, r
     digests = tuple(sha256(bytes([i]) * 16).digest() for i in range(10))
     material = EncryptedRecoveryMaterial(request.reference, b"synthetic ciphertext", digests)
     assert _activate_confirmed_material(session.get_bind(), request, operator_email="independent@example.test",
-                                        material=material)
+                                        material=material, confirmation_expires_at=datetime.now(UTC) + timedelta(minutes=10))
     session.expire_all()
     stored = set(session.scalars(select(PlatformAdminRecoveryCode.code_hash)).all())
     assert stored == set(digests)
@@ -144,7 +145,7 @@ def test_activation_replaces_codes_only_with_current_stepup_and_audit(session, r
     assert session.get(PlatformAdminAccess, request.target).step_up_verified_at is None
     assert audit[-1].result == "succeeded"
     assert not _activate_confirmed_material(session.get_bind(), request, operator_email="independent@example.test",
-                                            material=material)
+                                            material=material, confirmation_expires_at=datetime.now(UTC) + timedelta(minutes=10))
 
 
 def test_activation_audit_failure_preserves_previous_set(session, recovery_setup, monkeypatch):
@@ -158,8 +159,49 @@ def test_activation_audit_failure_preserves_previous_set(session, recovery_setup
     monkeypatch.setattr("bookpile_server.platform_recovery.append_in_transaction", fail_audit)
     with pytest.raises(RuntimeError, match="synthetic audit failure"):
         _activate_confirmed_material(session.get_bind(), request, operator_email="independent@example.test",
-                                     material=material)
+                                     material=material, confirmation_expires_at=datetime.now(UTC) + timedelta(minutes=10))
     session.expire_all()
     assert session.scalar(select(PlatformAdminRecoveryCode.code_hash)) == sha256(bytes.fromhex(code)).digest()
     assert session.get(PlatformAdminRecoveryState, request.target) is None
     assert session.get(PlatformAdminAccess, request.target).step_up_verified_at is not None
+
+
+def test_activation_rejects_expired_email_without_changing_codes(session, recovery_setup):
+    request, code, _audit = recovery_setup
+    material = EncryptedRecoveryMaterial(request.reference, b"synthetic ciphertext",
+                                         tuple(sha256(bytes([i]) * 16).digest() for i in range(10)))
+    assert not _activate_confirmed_material(
+        session.get_bind(), request, operator_email="independent@example.test", material=material,
+        confirmation_expires_at=datetime.now(UTC) - timedelta(seconds=1),
+    )
+    session.expire_all()
+    assert session.scalar(select(PlatformAdminRecoveryCode.code_hash)) == sha256(bytes.fromhex(code)).digest()
+
+
+def test_emergency_invalidates_all_codes_and_requires_independent_mailbox(session, recovery_setup):
+    request, code, audit = recovery_setup
+    arguments = dict(confirmation="synthetic-mail-confirmation", expires_at=datetime.now(UTC) + timedelta(minutes=10))
+    assert not _emergency_with_confirmed_email(session.get_bind(), request,
+                                                operator_email="recovery@example.test", **arguments)
+    assert _emergency_with_confirmed_email(session.get_bind(), request,
+                                            operator_email="independent@example.test", **arguments)
+    session.expire_all()
+    assert session.scalar(select(PlatformAdminRecoveryCode)) is None
+    assert session.get(PlatformAdminAccess, request.target).credential_id is None
+    assert session.get(PlatformAdminRecoveryState, request.target).pending_recovery == request.reference
+    assert audit[-1].result == "succeeded"
+
+
+def test_emergency_audit_failure_leaves_old_passkey_and_codes(session, recovery_setup, monkeypatch):
+    request, code, _audit = recovery_setup
+
+    def fail_audit(_connection, _entry):
+        raise RuntimeError("synthetic audit failure")
+
+    monkeypatch.setattr("bookpile_server.platform_recovery.append_in_transaction", fail_audit)
+    with pytest.raises(RuntimeError, match="synthetic audit failure"):
+        _emergency_with_confirmed_email(session.get_bind(), request, operator_email="independent@example.test",
+                                        confirmation="synthetic", expires_at=datetime.now(UTC) + timedelta(minutes=10))
+    session.expire_all()
+    assert session.get(PlatformAdminAccess, request.target).credential_id == b"old-key"
+    assert session.scalar(select(PlatformAdminRecoveryCode)).consumed_at is None
