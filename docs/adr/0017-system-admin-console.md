@@ -29,8 +29,10 @@ host-administration service.
    Enrolment/revocation, suspension/reactivation and recovery-code regeneration
    additionally require a single-use ten-minute confirmation sent to a
    separately configured operator email.
-5. Offline enrolment produces one-time hashed recovery codes. Every recovery
-   use is alerted and audited.
+5. Offline enrolment produces one-time hashed recovery codes. A recovery
+   request sends the operator a confirmation email that also warns of the
+   request; attempts and results are audited. No separate failed-attempt or
+   outcome email is required. Recovery cannot proceed without confirmation.
 6. Admin actions are allowlisted individually. The initial catalogue is account
    invitation creation/revocation, minimum account-state listing,
    suspension/reactivation, session revocation, entitlement/aggregate capacity,
