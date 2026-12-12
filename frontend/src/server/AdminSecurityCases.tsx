@@ -1,23 +1,23 @@
 import { type FormEvent, useState } from "react";
 import AdminSecurityIpReveal from "./AdminSecurityIpReveal";
 import { useLocale } from "./LocaleContext";
-import { type AppLocale, formatLocalDateTime } from "./locale";
+import { type AppLocale, rejectedStepUpLabel, formatLocalDateTime } from "./locale";
 import { type AdminSecurityCase, serverApi } from "./serverApi";
 
 type Labels = [string, string, string, string, string, string, string, string, string, string, string,
-  string, string, string, string, string, string, string, string, string];
+  string, string, string, string, string, string, string, string];
 
 const copy: Record<AppLocale, Labels> = {
-  en: ["Security incidents", "Open", "Closed", "From (local time)", "Until (local time)", "Open incident", "Close incident", "Review events", "Refresh", "No incidents", "No events", "Showing the 20 most recent incidents", "Health request", "Scanner probe", "Observed", "Client correlation", "Revision", "Event time", "Use a past interval of up to 15 minutes.", "Rejected admin passkey checks"],
-  es: ["Incidentes de seguridad", "Abiertos", "Cerrados", "Desde (hora local)", "Hasta (hora local)", "Abrir incidente", "Cerrar incidente", "Revisar eventos", "Actualizar", "Sin incidentes", "Sin eventos", "Se muestran los 20 incidentes más recientes", "Petición de salud", "Sondeo de escáner", "Observado", "Correlación del cliente", "Revisión", "Hora del evento", "Usa un intervalo pasado de hasta 15 minutos.", "Verificaciones adicionales rechazadas"],
-  gl: ["Incidentes de seguridade", "Abertos", "Pechados", "Desde (hora local)", "Ata (hora local)", "Abrir incidente", "Pechar incidente", "Revisar eventos", "Actualizar", "Sen incidentes", "Sen eventos", "Amósanse os 20 incidentes máis recentes", "Petición de saúde", "Sondaxe de escáner", "Observado", "Correlación do cliente", "Revisión", "Hora do evento", "Usa un intervalo pasado de ata 15 minutos.", "Verificacións adicionais rexeitadas"],
-  pt: ["Incidentes de segurança", "Abertos", "Fechados", "Desde (hora local)", "Até (hora local)", "Abrir incidente", "Fechar incidente", "Rever eventos", "Atualizar", "Sem incidentes", "Sem eventos", "São apresentados os 20 incidentes mais recentes", "Pedido de estado", "Sondagem de scanner", "Observado", "Correlação do cliente", "Revisão", "Hora do evento", "Use um intervalo passado de até 15 minutos.", "Verificações adicionais rejeitadas"],
-  ca: ["Incidents de seguretat", "Oberts", "Tancats", "Des de (hora local)", "Fins a (hora local)", "Obre l’incident", "Tanca l’incident", "Revisa els esdeveniments", "Actualitza", "Cap incident", "Cap esdeveniment", "Es mostren els 20 incidents més recents", "Petició d’estat", "Sondeig d’escàner", "Observat", "Correlació del client", "Revisió", "Hora de l’esdeveniment", "Fes servir un interval passat de fins a 15 minuts.", "Verificacions addicionals rebutjades"],
-  it: ["Incidenti di sicurezza", "Aperti", "Chiusi", "Da (ora locale)", "A (ora locale)", "Apri incidente", "Chiudi incidente", "Esamina eventi", "Aggiorna", "Nessun incidente", "Nessun evento", "Sono mostrati i 20 incidenti più recenti", "Richiesta di stato", "Sonda dello scanner", "Osservato", "Correlazione client", "Revisione", "Ora dell’evento", "Usa un intervallo passato di massimo 15 minuti.", "Vérifications supplémentaires rejetées"],
-  fr: ["Incidents de sécurité", "Ouverts", "Fermés", "Du (heure locale)", "Au (heure locale)", "Ouvrir un incident", "Fermer l’incident", "Consulter les événements", "Actualiser", "Aucun incident", "Aucun événement", "Les 20 incidents les plus récents sont affichés", "Requête de santé", "Sonde de scanner", "Observé", "Corrélation du client", "Révision", "Heure de l’événement", "Choisissez une période passée de 15 minutes maximum.", "Verifiche aggiuntive rifiutate"],
-  eu: ["Segurtasun-gorabeherak", "Irekiak", "Itxiak", "Hasiera (tokiko ordua)", "Amaiera (tokiko ordua)", "Ireki gorabehera", "Itxi gorabehera", "Berrikusi gertaerak", "Eguneratu", "Ez dago gorabeherarik", "Ez dago gertaerarik", "Azken 20 gorabeherak erakusten dira", "Osasun-eskaera", "Eskaner-zunda", "Behatua", "Bezeroaren korrelazioa", "Berrikuspena", "Gertaeraren ordua", "Aukeratu iraganeko tarte bat, gehienez 15 minutukoa.", "Baztertutako egiaztapen gehigarriak"],
-  oc: ["Incidents de seguretat", "Dubèrts", "Barrats", "De (ora locau)", "A (ora locau)", "Daurir incident", "Barrar incident", "Revisar es eveniments", "Actualizar", "Cap incident", "Cap eveniment", "Se mòstren es 20 incidents mès recents", "Demanda de salut", "Sonda d’escanèr", "Observat", "Correlacion deth client", "Revision", "Ora der eveniment", "Triga un interval passat de maxim 15 menutes.", "Verificacions addicionaus refusades"],
-  zh: ["安全事件调查", "进行中", "已关闭", "开始（本地时间）", "结束（本地时间）", "开启调查", "关闭调查", "查看事件", "刷新", "没有调查", "没有事件", "显示最近 20 项调查", "健康检查请求", "扫描探测", "已观测", "客户端关联码", "修订版本", "事件时间", "请选择过去不超过 15 分钟的时段。", "管理员通行密钥二次验证被拒"],
+  en: ["Security incidents", "Open", "Closed", "From (local time)", "Until (local time)", "Open incident", "Close incident", "Review events", "Refresh", "No incidents", "No events", "Showing the 20 most recent incidents", "Health request", "Scanner probe", "Observed", "Client correlation", "Revision", "Event time", "Use a past interval of up to 15 minutes."],
+  es: ["Incidentes de seguridad", "Abiertos", "Cerrados", "Desde (hora local)", "Hasta (hora local)", "Abrir incidente", "Cerrar incidente", "Revisar eventos", "Actualizar", "Sin incidentes", "Sin eventos", "Se muestran los 20 incidentes más recientes", "Petición de salud", "Sondeo de escáner", "Observado", "Correlación del cliente", "Revisión", "Hora del evento", "Usa un intervalo pasado de hasta 15 minutos."],
+  gl: ["Incidentes de seguridade", "Abertos", "Pechados", "Desde (hora local)", "Ata (hora local)", "Abrir incidente", "Pechar incidente", "Revisar eventos", "Actualizar", "Sen incidentes", "Sen eventos", "Amósanse os 20 incidentes máis recentes", "Petición de saúde", "Sondaxe de escáner", "Observado", "Correlación do cliente", "Revisión", "Hora do evento", "Usa un intervalo pasado de ata 15 minutos."],
+  pt: ["Incidentes de segurança", "Abertos", "Fechados", "Desde (hora local)", "Até (hora local)", "Abrir incidente", "Fechar incidente", "Rever eventos", "Atualizar", "Sem incidentes", "Sem eventos", "São apresentados os 20 incidentes mais recentes", "Pedido de estado", "Sondagem de scanner", "Observado", "Correlação do cliente", "Revisão", "Hora do evento", "Use um intervalo passado de até 15 minutos."],
+  ca: ["Incidents de seguretat", "Oberts", "Tancats", "Des de (hora local)", "Fins a (hora local)", "Obre l’incident", "Tanca l’incident", "Revisa els esdeveniments", "Actualitza", "Cap incident", "Cap esdeveniment", "Es mostren els 20 incidents més recents", "Petició d’estat", "Sondeig d’escàner", "Observat", "Correlació del client", "Revisió", "Hora de l’esdeveniment", "Fes servir un interval passat de fins a 15 minuts."],
+  it: ["Incidenti di sicurezza", "Aperti", "Chiusi", "Da (ora locale)", "A (ora locale)", "Apri incidente", "Chiudi incidente", "Esamina eventi", "Aggiorna", "Nessun incidente", "Nessun evento", "Sono mostrati i 20 incidenti più recenti", "Richiesta di stato", "Sonda dello scanner", "Osservato", "Correlazione client", "Revisione", "Ora dell’evento", "Usa un intervallo passato di massimo 15 minuti."],
+  fr: ["Incidents de sécurité", "Ouverts", "Fermés", "Du (heure locale)", "Au (heure locale)", "Ouvrir un incident", "Fermer l’incident", "Consulter les événements", "Actualiser", "Aucun incident", "Aucun événement", "Les 20 incidents les plus récents sont affichés", "Requête de santé", "Sonde de scanner", "Observé", "Corrélation du client", "Révision", "Heure de l’événement", "Choisissez une période passée de 15 minutes maximum."],
+  eu: ["Segurtasun-gorabeherak", "Irekiak", "Itxiak", "Hasiera (tokiko ordua)", "Amaiera (tokiko ordua)", "Ireki gorabehera", "Itxi gorabehera", "Berrikusi gertaerak", "Eguneratu", "Ez dago gorabeherarik", "Ez dago gertaerarik", "Azken 20 gorabeherak erakusten dira", "Osasun-eskaera", "Eskaner-zunda", "Behatua", "Bezeroaren korrelazioa", "Berrikuspena", "Gertaeraren ordua", "Aukeratu iraganeko tarte bat, gehienez 15 minutukoa."],
+  oc: ["Incidents de seguretat", "Dubèrts", "Barrats", "De (ora locau)", "A (ora locau)", "Daurir incident", "Barrar incident", "Revisar es eveniments", "Actualizar", "Cap incident", "Cap eveniment", "Se mòstren es 20 incidents mès recents", "Demanda de salut", "Sonda d’escanèr", "Observat", "Correlacion deth client", "Revision", "Ora der eveniment", "Triga un interval passat de maxim 15 menutes."],
+  zh: ["安全事件调查", "进行中", "已关闭", "开始（本地时间）", "结束（本地时间）", "开启调查", "关闭调查", "查看事件", "刷新", "没有调查", "没有事件", "显示最近 20 项调查", "健康检查请求", "扫描探测", "已观测", "客户端关联码", "修订版本", "事件时间", "请选择过去不超过 15 分钟的时段。"],
 };
 
 type Props = {
@@ -29,7 +29,7 @@ type Props = {
 export default function AdminSecurityCases({ busy, run, verifyWithKey }: Props) {
   const { locale } = useLocale();
   const [title, open, closed, from, until, create, close, review, refresh, noCases, noEvents,
-    truncated, health, scanner, observed, correlation, revision, eventTime, interval, rejectedLabel] = copy[locale];
+    truncated, health, scanner, observed, correlation, revision, eventTime, interval] = copy[locale];
   const [status, setStatus] = useState<"open" | "closed">("open");
   const [result, setResult] = useState<Awaited<ReturnType<typeof serverApi.adminSecurityCases>> | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -115,7 +115,7 @@ export default function AdminSecurityCases({ busy, run, verifyWithKey }: Props) 
               await load("open");
             })}>{close}</button>
           </div>}
-          {selected === item.id && report && <p role="status">{rejectedLabel} · {report.admin_step_up_rejected}</p>}
+          {selected === item.id && report && <p role="status">{rejectedStepUpLabel[locale]} · {report.admin_step_up_rejected}</p>}
           {selected === item.id && events && (events.length === 0 ? (
             report?.admin_step_up_rejected === 0 && <p role="status">{noEvents}</p>
           ) : <>

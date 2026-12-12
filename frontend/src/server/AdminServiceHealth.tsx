@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocale } from "./LocaleContext";
-import { type AppLocale, formatLocalDateTime, intlLocale } from "./locale";
+import { type AppLocale, rejectedStepUpLabel, formatLocalDateTime, intlLocale } from "./locale";
 import { type AdminHealth, serverApi } from "./serverApi";
 
 type Copy = {
@@ -10,7 +10,7 @@ type Copy = {
   dependencies: [string, string];
   emailCounts: [string, string];
   deepCounts: [string, string, string, string, string];
-  d5Counts: [string, string, string, string, string];
+  d5Counts: [string, string, string, string];
   readiness: [string, string, string];
   backupAge: string;
 };
@@ -22,7 +22,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["Healthy", "Needs attention", "No data", "Out of date"],
     dependencies: ["Database", "Private objects"], emailCounts: ["Failed", "Overdue"],
     deepCounts: ["Expected", "Stored", "Missing", "Orphaned", "Mismatched"],
-    d5Counts: ["Lease conflicts", "Scanner probes", "Temporary bans", "Repeated validation failures", "Rejected admin passkey checks"],
+    d5Counts: ["Lease conflicts", "Scanner probes", "Temporary bans", "Repeated validation failures"],
     readiness: ["Readiness failures (503)", "Both dependencies", "Unknown dependency"], backupAge: "Backup age at check",
   },
   es: {
@@ -31,7 +31,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["Correcto", "Requiere atención", "Sin datos", "Datos caducados"],
     dependencies: ["Base de datos", "Objetos privados"], emailCounts: ["Fallidos", "Atrasados"],
     deepCounts: ["Esperados", "Almacenados", "Ausentes", "Huérfanos", "No coincidentes"],
-    d5Counts: ["Conflictos de exclusión", "Sondeos de escáneres", "Bloqueos temporales", "Fallos repetidos de validación", "Verificaciones adicionales rechazadas"],
+    d5Counts: ["Conflictos de exclusión", "Sondeos de escáneres", "Bloqueos temporales", "Fallos repetidos de validación"],
     readiness: ["Fallos de disponibilidad (503)", "Ambas dependencias", "Dependencia desconocida"], backupAge: "Antigüedad de la copia al comprobar",
   },
   gl: {
@@ -40,7 +40,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["Correcto", "Require atención", "Sen datos", "Datos caducados"],
     dependencies: ["Base de datos", "Obxectos privados"], emailCounts: ["Con erros", "Atrasados"],
     deepCounts: ["Esperados", "Almacenados", "Ausentes", "Orfos", "Non coincidentes"],
-    d5Counts: ["Conflitos de exclusión", "Sondaxes de escáneres", "Bloqueos temporais", "Erros repetidos de validación", "Verificacións adicionais rexeitadas"],
+    d5Counts: ["Conflitos de exclusión", "Sondaxes de escáneres", "Bloqueos temporais", "Erros repetidos de validación"],
     readiness: ["Erros de dispoñibilidade (503)", "Ambas as dependencias", "Dependencia descoñecida"], backupAge: "Antigüidade da copia ao comprobar",
   },
   pt: {
@@ -49,7 +49,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["Normal", "Requer atenção", "Sem dados", "Dados desatualizados"],
     dependencies: ["Base de dados", "Objetos privados"], emailCounts: ["Com falha", "Em atraso"],
     deepCounts: ["Esperados", "Armazenados", "Em falta", "Órfãos", "Divergentes"],
-    d5Counts: ["Conflitos de exclusão", "Sondagens de scanners", "Bloqueios temporários", "Falhas repetidas de validação", "Verificações adicionais rejeitadas"],
+    d5Counts: ["Conflitos de exclusão", "Sondagens de scanners", "Bloqueios temporários", "Falhas repetidas de validação"],
     readiness: ["Falhas de disponibilidade (503)", "Ambas as dependências", "Dependência desconhecida"], backupAge: "Idade da cópia na verificação",
   },
   ca: {
@@ -58,7 +58,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["Correcte", "Requereix atenció", "Sense dades", "Dades caducades"],
     dependencies: ["Base de dades", "Objectes privats"], emailCounts: ["Fallits", "Endarrerits"],
     deepCounts: ["Esperats", "Emmagatzemats", "Absents", "Orfes", "No coincidents"],
-    d5Counts: ["Conflictes d’exclusió", "Sondejos d’escàners", "Blocatges temporals", "Errors repetits de validació", "Verificacions addicionals rebutjades"],
+    d5Counts: ["Conflictes d’exclusió", "Sondejos d’escàners", "Blocatges temporals", "Errors repetits de validació"],
     readiness: ["Errors de disponibilitat (503)", "Totes dues dependències", "Dependència desconeguda"], backupAge: "Antiguitat de la còpia en comprovar-la",
   },
   fr: {
@@ -67,7 +67,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["Normal", "Attention requise", "Aucune donnée", "Données périmées"],
     dependencies: ["Base de données", "Objets privés"], emailCounts: ["En échec", "En retard"],
     deepCounts: ["Attendus", "Stockés", "Manquants", "Orphelins", "Non concordants"],
-    d5Counts: ["Conflits de verrouillage", "Sondages de scanners", "Blocages temporaires", "Échecs répétés de validation", "Vérifications supplémentaires rejetées"],
+    d5Counts: ["Conflits de verrouillage", "Sondages de scanners", "Blocages temporaires", "Échecs répétés de validation"],
     readiness: ["Échecs de disponibilité (503)", "Les deux dépendances", "Dépendance inconnue"], backupAge: "Âge de la sauvegarde lors du contrôle",
   },
   it: {
@@ -76,7 +76,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["Regolare", "Richiede attenzione", "Nessun dato", "Dati scaduti"],
     dependencies: ["Database", "Oggetti privati"], emailCounts: ["Non riuscite", "In ritardo"],
     deepCounts: ["Attesi", "Archiviati", "Mancanti", "Orfani", "Non corrispondenti"],
-    d5Counts: ["Conflitti di esclusione", "Sondaggi degli scanner", "Blocchi temporanei", "Errori ripetuti di convalida", "Verifiche aggiuntive rifiutate"],
+    d5Counts: ["Conflitti di esclusione", "Sondaggi degli scanner", "Blocchi temporanei", "Errori ripetuti di convalida"],
     readiness: ["Errori di disponibilità (503)", "Entrambe le dipendenze", "Dipendenza sconosciuta"], backupAge: "Età del backup al controllo",
   },
   eu: {
@@ -85,7 +85,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["Ondo", "Arreta behar du", "Daturik ez", "Datu zaharkituak"],
     dependencies: ["Datu-basea", "Objektu pribatuak"], emailCounts: ["Huts egindakoak", "Atzeratuak"],
     deepCounts: ["Espero zirenak", "Gordetakoak", "Falta direnak", "Umezurtzak", "Bat ez datozenak"],
-    d5Counts: ["Blokeo-gatazkak", "Eskanerren zundaketak", "Aldi baterako blokeoak", "Balidazio-hutsegite errepikatuak", "Baztertutako egiaztapen gehigarriak"],
+    d5Counts: ["Blokeo-gatazkak", "Eskanerren zundaketak", "Aldi baterako blokeoak", "Balidazio-hutsegite errepikatuak"],
     readiness: ["Erabilgarritasun-hutsegiteak (503)", "Bi mendekotasunak", "Mendekotasun ezezaguna"], backupAge: "Babeskopiaren adina egiaztatzean",
   },
   oc: {
@@ -94,7 +94,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["Corrècte", "Demane atencion", "Sense donades", "Donades caducades"],
     dependencies: ["Basa de donades", "Objèctes privats"], emailCounts: ["Falhits", "En retard"],
     deepCounts: ["Demoradi", "Emmagazinadi", "Absents", "Orfalins", "Non coincidents"],
-    d5Counts: ["Conflictes de blocatge", "Sondatges d’escanejadors", "Blocatges temporaus", "Errors repetidi de validacion", "Verificacions addicionaus refusades"],
+    d5Counts: ["Conflictes de blocatge", "Sondatges d’escanejadors", "Blocatges temporaus", "Errors repetidi de validacion"],
     readiness: ["Errors de disponibilitat (503)", "Es dues dependéncies", "Dependéncia desconeishuda"], backupAge: "Antiquitat dera còpia en verificar-la",
   },
   zh: {
@@ -103,7 +103,7 @@ const copy: Record<AppLocale, Copy> = {
     statuses: ["正常", "需要处理", "暂无数据", "数据已过期"],
     dependencies: ["数据库", "私有对象"], emailCounts: ["失败", "逾期"],
     deepCounts: ["预期", "已存储", "缺失", "孤立", "不匹配"],
-    d5Counts: ["租约冲突", "扫描探测", "临时封禁", "重复验证失败", "管理员通行密钥二次验证被拒"],
+    d5Counts: ["租约冲突", "扫描探测", "临时封禁", "重复验证失败"],
     readiness: ["就绪检查失败 (503)", "两项依赖", "未知依赖"], backupAge: "检查时距备份的时长",
   },
 };
@@ -178,7 +178,7 @@ export default function AdminServiceHealth({ busy, run }: {
         ].map(number.format))}
       </>)}
       {report(words.sections[4], results.d5, results.d5.state === "current" && <>
-        {facts(["HTTP 429", "HTTP 503", ...words.d5Counts, "HTTP 5xx"], [
+        {facts(["HTTP 429", "HTTP 503", ...words.d5Counts, rejectedStepUpLabel[locale], "HTTP 5xx"], [
           results.d5.totals.http_429, results.d5.totals.http_503, results.d5.totals.lease_conflicts,
           results.d5.totals.scanner_probes, results.d5.totals.temporary_bans,
           results.d5.totals.repeated_validation_failures, results.d5.totals.admin_step_up_rejected,
