@@ -218,8 +218,8 @@ This entire section is a **production blocker**.
 - [ ] Provide one-time hashed recovery codes generated at enrolment and require
   offline custody; one operator email confirms and warns of recovery. Code use
   is single-use and audited; no additional failure notice is required.
-  Staging: encrypted issuance and recovery succeeded; a used code was rejected.
-  Verify which passkey remained usable; further acceptance remains open.
+  Staging: issuance and recovery succeeded; reuse was rejected. Old-key identity
+  and wider acceptance remain open. [Evidence](old/2026-12-12-recovery-rehearsal.md).
 - [x] Admin sessions use separate protected cookies with idle and absolute expiry.
   [Evidence](old/2026-12-11-completed-work-evidence.md#completed-68).
 - [x] The admin page requires an eligible account and explicit platform assignment.
@@ -637,11 +637,8 @@ not create a second checklist or renumber the historical product phases 1-8
 and Phase 9G. Completion remains recorded only in sections 4-12. Local work
 and the product extensions in section 13 remain outside the Server beta gate.
 
-As of 2026-12-12, staging runs revision `ae78435` after a verified backup and
-healthy deep check. The original and test administrator assignments remain for
-pending rehearsals; remove the test assignment after its authorized closeout.
-A2, the A4 prohibited-capability check, broader
-A5 acceptance, production infrastructure and release-readiness gates remain open.
+Staging runs `ae78435`; both temporary administrator assignments remain until
+their authorized closeout. A2, A4, A5 and production-readiness gates remain open.
 
 ### Implementation phase 1 — Complete the console route matrix
 
