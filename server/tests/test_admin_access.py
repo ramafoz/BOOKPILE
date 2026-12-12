@@ -331,7 +331,7 @@ def test_security_case_route_authorization_matrix(operator, session, monkeypatch
         elif operation == "open":
             assert response.json()["case_id"]
         elif operation == "events":
-            assert response.json() == {"events": []}
+            assert response.json() == {"events": [], "admin_step_up_rejected": 0}
         elif operation == "reveal":
             assert response.json() == {"client_ip": "192.0.2.41"}
 
@@ -368,10 +368,20 @@ def test_security_case_review_is_session_bound_and_links_only_normalized_events(
             "case_id": str(rejected_case),
         }).status_code == 409
     assert not calls
+    tick = timedelta(microseconds=1)
+    for when in [case.window_start - tick, case.window_start, case.window_end - tick, case.window_end]:
+        session.add(SecurityEvent(
+            occurred_at=when, event_type="admin_step_up_rejected",
+            details={"private": "must-not-escape"},
+        ))
+    session.add(SecurityEvent(occurred_at=case.window_start, event_type="login_failed", details={}))
+    session.commit()
     for _ in range(2):
         response = browser.post(f"{CASES}/events", headers=headers, json={"case_id": str(case.id)})
         assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
-        assert response.json() == {"events": [event.model_dump(mode="json")]}
+        assert response.json() == {
+            "events": [event.model_dump(mode="json")], "admin_step_up_rejected": 2,
+        }
     assert calls[0]["operator"] == str(user_id)
     assert calls[0]["incident"] == f"INC-{str(case.id).upper()}"
     assert session.get(AdminSecurityCaseEvent, (case.id, event.event_id)) is not None

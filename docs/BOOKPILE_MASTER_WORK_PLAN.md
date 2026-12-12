@@ -257,8 +257,9 @@ This entire section is a **production blocker**.
   identity; audit failed recovery-code attempts and alert on repeated step-up.
   The registration and sign-in flows enforce shared limits by validated IP
   and authenticated account. [D5](DEFENSIVE_METRIC_CATALOGUE.md) counts rejected
-  step-up proofs panel-wide. Host rollout, staging acceptance and the manual
-  incident-window count remain open. Verify remaining limit coverage separately.
+  step-up proofs panel-wide. Open incidents show a count for the selected
+  interval. Host rollout, staging acceptance and remaining limit verification
+  are open.
 
 #### Staging passkey and session rehearsal — 2026-11-26
 
