@@ -1227,7 +1227,7 @@ The other sections display results from the existing scheduled checks:
   queue's health. External delivery monitoring remains separate.
 - **Deep reconciliation** shows aggregate expected, stored, missing, orphaned
   and mismatched private-object counts.
-- **D5 indicators** show the seven totals from the existing 15-minute
+- **D5 indicators** show the eight totals from the existing 15-minute
   collector and the fixed readiness `503` breakdown across revisions. HTTP
   `503` responses also contribute to the HTTP `5xx` total.
 
@@ -1308,6 +1308,24 @@ as evidence but is not itself unhealthy; decide swap separately from alerting.
 
 ### Privacy-safe defensive metrics
 
+For the eight-metric contract, coordinate the API image, host collector,
+alert evaluator, console health wrapper and D7 harness in one authorized
+release. The image adds a sibling field to the existing lease response.
+The previous collector ignores it and continues seven-metric monitoring.
+Upgrade the image first, then update the host tools together between runs.
+On authorized rollback return the host tools to the matching version first.
+A new collector with an old image or mismatched collector and evaluator
+must fail without signalling recovery. An old health snapshot cannot supply
+the new total. Verify a fresh eight-metric report before claiming coverage.
+Historical step-up rejections without revisions invalidate collection until
+they leave the window. Investigate missed pings and verify the next run.
+
+For a step-up alert, use the email UTC time to identify the preceding
+collection window manually. Check the latest D5 total in Service Health.
+Incident evidence currently supplies health and probe context only.
+A rejected proof alone does not establish who attempted verification.
+Acknowledge warnings within four hours and critical alerts within 30 minutes.
+
 Install the D5 host collector and its 15-minute systemd schedule:
 
 ```bash
@@ -1338,7 +1356,7 @@ sudo journalctl -u bookpile-defensive-metrics.service \
   --since "20 minutes ago" -o cat --no-pager | tail -n 5
 ```
 
-Confirm all seven names in `docs/DEFENSIVE_METRIC_CATALOGUE.md` are present,
+Confirm all eight names in `docs/DEFENSIVE_METRIC_CATALOGUE.md` are present,
 including zero-valued families. Reject the rehearsal if output contains an IP,
 `client_key`, request URL/query, identifier or private value.
 

@@ -4,14 +4,43 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
 from sqlalchemy.orm import Session
 
-from bookpile_server.defensive_metrics import aggregate_lease_conflicts
+from bookpile_server.defensive_metrics import aggregate_lease_conflicts, aggregate_step_up_rejections
 from bookpile_server.models import SecurityEvent
 
 
 REVISION = "a" * 40
 SECOND_REVISION = "b" * 40
+
+
+@pytest.mark.parametrize("invalid", [{}, {"deployment_revision": "invalid"}, {"deployment_revision": 12345678}])
+def test_step_up_window_and_revision_privacy(session: Session, invalid) -> None:
+    now = datetime.now(UTC)
+    window = timedelta(minutes=15)
+    tick = timedelta(microseconds=1)
+    for age, revision in [
+        (window + tick, REVISION), (window, REVISION), (tick, REVISION),
+        (timedelta(seconds=1), SECOND_REVISION), (timedelta(), REVISION), (-tick, REVISION),
+    ]:
+        session.add(SecurityEvent(
+            event_type="admin_step_up_rejected", occurred_at=now - age,
+            details={"deployment_revision": revision, "private": "must-not-escape"},
+        ))
+    session.add(SecurityEvent(event_type="login_failed", occurred_at=now - tick, details={}))
+    session.commit()
+    assert aggregate_step_up_rejections(session, window=window, now=now) == {
+        "groups": [{"revision": REVISION, "count": 2}, {"revision": SECOND_REVISION, "count": 1}],
+        "total": 3,
+    }
+    session.add(SecurityEvent(
+        event_type="admin_step_up_rejected", occurred_at=now - tick,
+        details=invalid,
+    ))
+    session.commit()
+    with pytest.raises(ValueError, match="Invalid step-up"):
+        aggregate_step_up_rejections(session, window=window, now=now)
 
 
 def test_metric_collector_has_a_bounded_systemd_schedule() -> None:
@@ -177,6 +206,9 @@ def test_host_collector_aggregates_without_emitting_identity_or_content(
                 "metric": "lease_conflicts",
                 "total": 2,
                 "window_seconds": 900,
+                "admin_step_up_rejected": {
+                    "groups": [{"count": 5, "revision": REVISION}], "total": 5,
+                },
             }
         ),
         encoding="utf-8",
@@ -241,6 +273,10 @@ def test_host_collector_aggregates_without_emitting_identity_or_content(
     assert payload["metrics"]["scanner_probes"]["total"] == 1
     assert payload["metrics"]["temporary_bans"]["total"] == 1
     assert payload["metrics"]["lease_conflicts"]["total"] == 2
+    assert payload["metrics"]["admin_step_up_rejected"] == {
+        "groups": [{"count": 5, "revision": REVISION, "scope": "admin_panel"}],
+        "total": 5, "policy": "admin_step_up",
+    }
     serialized = completed.stdout
     for forbidden in (
         "1" * 16,
@@ -273,6 +309,7 @@ def test_host_collector_fails_closed_on_invalid_source(tmp_path: Path) -> None:
                 "metric": "lease_conflicts",
                 "total": 0,
                 "window_seconds": 900,
+                "admin_step_up_rejected": {"groups": [], "total": 0},
             }
         ),
         encoding="utf-8",
@@ -319,6 +356,7 @@ def test_host_collector_fails_closed_on_invalid_source(tmp_path: Path) -> None:
                 "metric": "lease_conflicts",
                 "total": 0,
                 "window_seconds": 900,
+                "admin_step_up_rejected": {"groups": [], "total": 0},
             }
         ),
         encoding="utf-8",
@@ -445,6 +483,7 @@ def test_host_collector_rejects_missing_but_allows_quiet_caddy_log(
                 "metric": "lease_conflicts",
                 "total": 0,
                 "window_seconds": 900,
+                "admin_step_up_rejected": {"groups": [], "total": 0},
             }
         ),
         encoding="utf-8",
@@ -471,3 +510,20 @@ def test_host_collector_rejects_missing_but_allows_quiet_caddy_log(
 
     assert metrics["scanner_probes"]["total"] == 0
     assert metrics["temporary_bans"]["total"] == 0
+    assert metrics["admin_step_up_rejected"]["total"] == 0
+
+    source = json.loads(database_fixture.read_text())
+    del source["admin_step_up_rejected"]
+    for bad in [
+        None, {"groups": [], "total": False}, {"groups": [], "total": 1},
+        {"groups": [{"count": True, "revision": REVISION}], "total": 1},
+        {"groups": [{"count": 1, "revision": "unknown"}], "total": 1},
+        {"groups": [{"count": 1, "revision": REVISION, "user_id": "private"}], "total": 1},
+    ]:
+        if bad is not None:
+            source["admin_step_up_rejected"] = bad
+        database_fixture.write_text(json.dumps(source), encoding="utf-8")
+        failed = subprocess.run(command, capture_output=True, text=True)
+        assert failed.returncode == 1
+        assert not failed.stdout
+        assert "private" not in failed.stderr

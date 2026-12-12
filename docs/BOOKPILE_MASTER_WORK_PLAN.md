@@ -256,7 +256,9 @@ This entire section is a **production blocker**.
   confirmations by the applicable trusted client/host and administrator
   identity; audit failed recovery-code attempts and alert on repeated step-up.
   The registration and sign-in flows enforce shared limits by validated IP
-  and authenticated account. Recovery confirmation and step-up alerting remain open.
+  and authenticated account. [D5](DEFENSIVE_METRIC_CATALOGUE.md) counts rejected
+  step-up proofs panel-wide. Host rollout, staging acceptance and the manual
+  incident-window count remain open. Verify remaining limit coverage separately.
 
 #### Staging passkey and session rehearsal — 2026-11-26
 
@@ -637,7 +639,7 @@ not create a second checklist or renumber the historical product phases 1-8
 and Phase 9G. Completion remains recorded only in sections 4-12. Local work
 and the product extensions in section 13 remain outside the Server beta gate.
 
-Staging runs `ae78435`; both temporary administrator assignments remain until
+Last verified staging revision: `ae78435`; both temporary administrator assignments remain until
 their authorized closeout. A2, A4, A5 and production-readiness gates remain open.
 After the recovery rehearsal, measure staging disk use and address the existing
 [I3 housekeeping task](#i3--immutable-promotion-pipeline) as appropriate.

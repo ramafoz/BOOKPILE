@@ -22,10 +22,18 @@ exception text or arbitrary database event detail.
 | `http_429` | API request journal | Responses rejected by an application request limit. |
 | `http_503` | API request journal | Requests for which BOOKPILE could not make a required safe decision or reach a required dependency. Readiness failures use one fixed dependency scope. |
 | `http_5xx` | API request journal | All server-error responses, including the `503` subset. |
+| `admin_step_up_rejected` | PostgreSQL `security_events` | Rejected administrative WebAuthn step-up proofs across all administrators, grouped by event revision with fixed scope `admin_panel` and policy `admin_step_up`. |
 | `lease_conflicts` | PostgreSQL `security_events` | Observed or enforced conflicting costly-operation leases, grouped by event type and lease scope. |
 | `scanner_probes` | Caddy minimized access log | Requests matched by the narrow, fixed scanner-probe policy. |
 | `temporary_bans` | Caddy minimized access log | Edge ban actions once D6 supplies them. A zero before D6 does not claim that bans exist. |
 | `repeated_validation_failures` | API request journal | `422` responses from a keyed client reaching at least five failures on one route template in the window. Output contains only event and repeated-client totals, never the key. |
+
+Count only committed `admin_step_up_rejected` events in the interval from
+collection time minus 15 minutes (inclusive) to collection time (exclusive).
+Cancellation, unavailable or expired challenges, rate limits and unrelated
+HTTP failures do not count. Missing or malformed source revisions invalidate
+collection. Never substitute the collecting image revision. This signal
+does not change access, sessions, permissions or attempt limits.
 
 `503` is intentionally also counted in `5xx`; these are two views of the same
 event, not additive totals. A `/health/ready` `503` must carry exactly one
@@ -54,6 +62,7 @@ severity; `critical` wins over `warning`. Exact inclusive thresholds are:
 | `http_429` | 25 | 100 | Detect sustained application-limit pressure without paging for an isolated rejected retry. |
 | `http_503` | 1 | 5 | One fail-closed dependency or decision failure needs review; five indicate active service degradation. |
 | `http_5xx` | 5 | 20 | Group sporadic server faults separately from a sustained failure burst. The `503` subset is not added twice. |
+| `admin_step_up_rejected` | 5 | 10 | Sum all revisions across the panel. One to four rejections remain recorded without raising this alert. |
 | `lease_conflicts` | 1 | 5 | A costly-operation collision is unusual in the beta and must be reviewed. |
 | `scanner_probes` | 10 | 60 | Ignore isolated Internet background noise while detecting a deliberate scanner burst. |
 | `temporary_bans` | 1 | 5 | Every future D6 ban is significant; five in one window are critical. A pre-D6 zero remains normal. |

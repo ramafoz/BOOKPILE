@@ -16,6 +16,7 @@ THRESHOLDS = {
     "http_429": (25, 100),
     "http_503": (1, 5),
     "http_5xx": (5, 20),
+    "admin_step_up_rejected": (5, 10),
     "lease_conflicts": (1, 5),
     "repeated_validation_failures": (10, 25),
     "scanner_probes": (10, 60),
@@ -79,6 +80,7 @@ def _read_payload() -> dict[str, object]:
             "http_429": "application_http",
             "http_503": "application_http",
             "http_5xx": "application_http",
+            "admin_step_up_rejected": "admin_step_up",
             "lease_conflicts": "operation_lease",
             "repeated_validation_failures": "five_422_per_client_in_window",
             "scanner_probes": "caddy_edge",
@@ -128,6 +130,7 @@ def _safe_group(name: str, value: object) -> dict[str, object]:
         or count < 1
         or not isinstance(revision, str)
         or SAFE_REVISION.fullmatch(revision) is None
+        or (name == "admin_step_up_rejected" and scope != "admin_panel")
         or not isinstance(scope, str)
         or (
             SAFE_ROUTE.fullmatch(scope) is None
