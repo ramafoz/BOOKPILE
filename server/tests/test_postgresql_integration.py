@@ -71,7 +71,9 @@ from bookpile_server.models import (
     VisualShelfLayout,
 )
 from bookpile_server.operational_backup import PostgresTools
-from bookpile_server.platform_recovery import RecoveryRequest, _recover_with_confirmed_email
+from bookpile_server.platform_recovery import (
+    RecoveryRequest, _emergency_with_confirmed_email, _recover_with_confirmed_email,
+)
 from bookpile_server.operational_backup import OperationalBackupService
 from bookpile_server.cli.operational_backup import table_counts
 from bookpile_server.repositories.account_actions import AccountActionRepository
@@ -167,6 +169,88 @@ def test_postgresql_simultaneous_recovery_consumes_one_code(monkeypatch):
             ))
         command.downgrade(alembic, "base")
         engine.dispose()
+
+
+@pytest.mark.skipif(not TEST_DATABASE_URL or not RESTORE_TEST_DATABASE_URL,
+                    reason="Two disposable PostgreSQL databases required")
+def test_restore_incomplete_recovery_allows_fresh_emergency(monkeypatch, tmp_path):
+    source_url, target_url = make_url(TEST_DATABASE_URL), make_url(RESTORE_TEST_DATABASE_URL)
+    assert source_url.get_backend_name() == target_url.get_backend_name() == "postgresql"
+    assert (source_url.database or "").endswith("_test") and (target_url.database or "").endswith("_test")
+    assert source_url != target_url
+    monkeypatch.setenv("BOOKPILE_SERVER_DATABASE_URL", TEST_DATABASE_URL)
+    source, target = create_engine(source_url), create_engine(target_url)
+    alembic = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    service = OperationalBackupService(MemoryRepository(), encryption_secret="synthetic-test-secret",
+                                       staging_root=tmp_path / "staging")
+    source_objects = FilesystemCoverStorage(tmp_path / "source")
+    target_objects = FilesystemCoverStorage(tmp_path / "target")
+    user_id, old_reference = uuid4(), uuid4()
+    target_was_empty = False
+    try:
+        command.upgrade(alembic, "head")
+        now = datetime.now(UTC)
+        with Session(source) as session, session.begin():
+            session.add(User(id=user_id, username="incomplete-recovery", email="incomplete@example.test",
+                             password_hash="unused", state="active", email_verified_at=now))
+            session.flush()
+            session.add(PlatformRole(user_id=user_id, role="SYSTEM_ADMIN"))
+            session.flush()
+            session.add(PlatformAdminAccess(user_id=user_id, bootstrap_hash="a" * 64,
+                                            bootstrap_expires_at=now + timedelta(minutes=10)))
+            session.add(PlatformAdminRecoveryState(user_id=user_id, pending_recovery=old_reference))
+        with source.connect() as connection:
+            transaction = connection.begin()
+            connection.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            snapshot = connection.scalar(text("SELECT pg_export_snapshot()"))
+            counts = table_counts(connection)
+            result = service.create(
+                create_database_dump=lambda path: PostgresTools(TEST_DATABASE_URL).dump(path, snapshot=snapshot),
+                source_objects=source_objects, expected_objects=[], table_counts=counts,
+                schema_revision="0035_admin_recovery_state", deployment_revision="synthetic",
+            )
+            transaction.rollback()
+
+        def verify_empty():
+            nonlocal target_was_empty
+            assert not inspect(target).get_table_names(schema="public")
+            target_was_empty = True
+
+        def restored_counts():
+            with target.connect() as connection:
+                return table_counts(connection, restored_schema=True)
+
+        service.restore(result.backup_id, target_objects=target_objects, ensure_database_empty=verify_empty,
+                        restore_database=PostgresTools(RESTORE_TEST_DATABASE_URL).restore,
+                        read_table_counts=restored_counts)
+        with Session(target) as session:
+            assert session.get(PlatformAdminAccess, user_id).credential_id is None
+            assert session.get(PlatformAdminRecoveryState, user_id) is None
+            assert session.get(PlatformAdminAccess, user_id).bootstrap_expires_at <= datetime.now(UTC)
+        new_reference = uuid4()
+        request = RecoveryRequest(user_id, "test-operator", "incident-response", new_reference)
+        assert _emergency_with_confirmed_email(
+            target, request, operator_email="independent@example.test", confirmation="new-synthetic-confirmation",
+            expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        )
+        with Session(target) as session:
+            assert session.get(PlatformAdminRecoveryState, user_id).pending_recovery == new_reference
+            assert session.get(PlatformAdminAccess, user_id).bootstrap_hash == hash_session_secret(
+                "new-synthetic-confirmation"
+            )
+            assert session.scalar(select(PlatformAdminRecoveryCode)) is None
+    finally:
+        if target_was_empty:
+            with target.begin() as connection:
+                connection.execute(text("DROP SCHEMA IF EXISTS platform_actions CASCADE"))
+                connection.execute(text("DROP SCHEMA IF EXISTS admin_audit CASCADE"))
+                connection.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+                connection.execute(text("CREATE SCHEMA public"))
+        with source.begin() as connection:
+            connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+        command.downgrade(alembic, "base")
+        source.dispose()
+        target.dispose()
 
 
 @pytest.mark.skipif(not TEST_DATABASE_URL or not RESTORE_TEST_DATABASE_URL,

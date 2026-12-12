@@ -301,7 +301,10 @@ def _emergency_with_confirmed_email(
                         and user.email.casefold() != operator_email.casefold())
         access = session.get(PlatformAdminAccess, request.target, with_for_update=True) if eligible else None
         state = session.get(PlatformAdminRecoveryState, request.target, with_for_update=True) if access else None
-        changed = bool(access and access.credential_id is not None and confirmation
+        # A restore can clear an incomplete recovery's state after its old key
+        # was already removed. Explicit host and mailbox authorization must be
+        # able to prepare a fresh registration in that state as well.
+        changed = bool(access and confirmation
                        and utc_value(expires_at) > datetime.now(UTC)
                        and not _email_blocked(state, datetime.now(UTC)))
         if changed:

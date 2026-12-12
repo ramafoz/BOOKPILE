@@ -273,3 +273,27 @@ def test_emergency_audit_failure_leaves_old_passkey_and_codes(session, recovery_
     session.expire_all()
     assert session.get(PlatformAdminAccess, request.target).credential_id == b"old-key"
     assert session.scalar(select(PlatformAdminRecoveryCode)).consumed_at is None
+
+
+def test_emergency_restarts_recovery_after_restored_incomplete_state(session, recovery_setup):
+    request, code, _audit = recovery_setup
+    assert recover(session, request, code)
+    session.expire_all()
+    access = session.get(PlatformAdminAccess, request.target)
+    access.bootstrap_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    state = session.get(PlatformAdminRecoveryState, request.target)
+    session.delete(state)
+    for saved in session.scalars(select(PlatformAdminRecoveryCode)).all():
+        session.delete(saved)
+    session.commit()
+    replacement = RecoveryRequest(request.target, request.operator, request.reason, uuid4())
+    assert _emergency_with_confirmed_email(
+        session.get_bind(), replacement, operator_email="independent@example.test",
+        confirmation="new-synthetic-confirmation", expires_at=datetime.now(UTC) + timedelta(minutes=10),
+    )
+    session.expire_all()
+    assert session.get(PlatformAdminAccess, request.target).bootstrap_hash == hash_session_secret(
+        "new-synthetic-confirmation"
+    )
+    assert session.get(PlatformAdminRecoveryState, request.target).pending_recovery == replacement.reference
+    assert session.scalar(select(PlatformAdminRecoveryCode)) is None
