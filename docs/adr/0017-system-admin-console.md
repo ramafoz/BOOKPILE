@@ -39,10 +39,15 @@ host-administration service.
    service health and normalized security-event review.
 7. The console has no shell, Docker, SQL, filesystem, secret, raw-log, token,
    email-content, impersonation or private-library browsing capability.
+   The sole invitation exception is delivery of a newly created invitation
+   link in its creation response. No subsequent secret retrieval is allowed.
 8. Raw logs remain host-side. The console reads normalized minimized events.
    A retained raw client IP may be revealed only inside an explicitly opened
    security incident after current WebAuthn step-up, with reason and immutable
-   audit. It does not expose arbitrary raw-log search.
+   audit. It does not expose arbitrary raw-log search. Closing an incident
+   requires the normal administrative session checks without fresh step-up.
+   The aggregate rejection count for the selected interval grants no access
+   to individual proofs or addresses.
 9. Administrative audit is append-only for application roles, hash-chained,
    integrity-checked, externally alerted and included in encrypted backups.
 10. No administrator receives library data authority. Access to a private

@@ -225,7 +225,8 @@ This entire section is a **production blocker**.
 - [x] The admin page requires an eligible account and explicit platform assignment.
   [Evidence](old/2026-12-11-completed-work-evidence.md#completed-69).
 - [ ] Require a WebAuthn step-up performed within the previous five minutes for
-  every destructive action.
+  every destructive action. Closing an incident requires a valid admin
+  session without additional step-up by operator decision.
   The reusable Server guard requires the ordinary session, explicit platform
   role and independent admin session, then checks a separate user-verified
   assertion with a strict five-minute cutoff. The
@@ -252,6 +253,9 @@ This entire section is a **production blocker**.
 - [ ] For administrator enrolment/revocation, account suspension/reactivation
   and recovery-code regeneration, require an additional single-use confirmation
   sent to the separately configured operator email, expiring after ten minutes.
+  These flows exist. Rehearse full-set replacement and exceptional recovery
+  separately from initial issuance and normal recovery. Review repeat host
+  role-confirmation requests before changing their limits.
 - [ ] Rate-limit admin login, WebAuthn assertions, recovery codes and email
   confirmations by the applicable trusted client/host and administrator
   identity; audit failed recovery-code attempts and alert on repeated step-up.
@@ -299,6 +303,9 @@ This entire section is a **production blocker**.
   [Evidence](old/2026-12-11-completed-work-evidence.md#completed-82).
 - [ ] Provide no shell, Docker control, SQL console, secret viewer, raw-log
   browser, email body/token access, impersonation or private-library browsing.
+  Only newly created invitation links may be delivered at issuance, with
+  no later retrieval.
+  [Route and evidence review](old/2026-12-12-console-review.md).
 
 #### Staging security incident rehearsal
 
@@ -338,6 +345,9 @@ This entire section is a **production blocker**.
   Narrator, and Windows/mobile passkey checks were performed. The generic
   cancellation feedback was accepted on 2026-12-09. Do not request repetition
   of these confirmed checks solely because wider acceptance remains open.
+  Group remaining accessible incident/count and health checks with D5
+  delivery, escalation and recovery. Use separately authorized disposable
+  accounts for regeneration, interrupted reissue and emergency recovery.
   [Detailed historical observations](old/2026-12-11-admin-console-evidence.md#historical-browser-and-accessibility-evidence)
   remain separate from the outstanding wider acceptance.
 
@@ -396,7 +406,8 @@ This entire section is a **production blocker**.
   data outside its scope.
 
 Staging backup verification passed at `e26dfd6`; the retry case has a local
-regression. Image cleanup and periodic scheduling remain pending.
+regression. [Manual cleanup](old/2026-12-12-console-review.md#staging-storage) was verified
+by the operator. Safe automation and its rehearsal remain open.
 [Historical evidence](old/2026-12-11-infrastructure-evidence.md#deployment-and-housekeeping).
 
 ### I4 — Data separation and portability
@@ -642,8 +653,7 @@ and the product extensions in section 13 remain outside the Server beta gate.
 
 Last verified staging revision: `ae78435`; both temporary administrator assignments remain until
 their authorized closeout. A2, A4, A5 and production-readiness gates remain open.
-After the recovery rehearsal, measure staging disk use and address the existing
-[I3 housekeeping task](#i3--immutable-promotion-pipeline) as appropriate.
+Automated housekeeping remains an [I3 gate](#i3--immutable-promotion-pipeline).
 
 ### Implementation phase 1 — Complete the console route matrix
 
@@ -652,15 +662,10 @@ The current 19-route inventory and authorization matrix are complete; see
 
 ### Implementation phase 2 — Finish strong authentication and recovery
 
-Complete the open [A2](#a2--strong-authentication) obligations in separate,
-reviewable changes: one-time hashed recovery codes and offline custody,
-recovery-code consumption, audit and confirmation email, destructive-action step-up coverage,
-the remaining operator-email confirmation cases, and recovery/step-up rate
-limits and alerts. Existing account-action confirmation and passkey code must
-be extended only where evidence shows a gap. Cover expiry, reuse, concurrent
-consumption and audit failure with the affected route/PostgreSQL gates before
-claiming closure. Recovery is a dedicated security change, not part of the
-phase 1 authorization-only PR.
+Use the [A2 evidence review](old/2026-12-12-console-review.md) to verify
+remaining host limits, recovery acceptance and D5 rollout. Preserve proven
+issuance and recovery flows. Require separate authorization for host changes,
+exceptional recovery and staging rehearsals.
 
 ### Implementation phase 3 — Accept and close the administrative console
 
@@ -671,7 +676,7 @@ verification in staging using the runbook. The operator deferred immediate
 investigation of the unresolved reactivation `409` observations in section 11;
 do not infer their cause from the later successful attempt. Keep automatic test
 results separate from browser
-and installed-host evidence. Retain the temporary staging assignment until
+and installed-host evidence. Retain both temporary staging assignments until
 the panel rehearsals finish, then perform the explicitly authorized runbook
 closeout. Exit requires the remaining section 6 criteria, not merely green CI.
 

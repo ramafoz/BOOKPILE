@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed; implementation and acceptance are tracked in the master work plan.
+The operator decisions below govern host recovery. Implementation and
+acceptance are tracked in the [master work plan](../BOOKPILE_MASTER_WORK_PLAN.md).
 The operator approved SSH-only lost-passkey recovery, invalidating all recovery
 codes after restore, and a storage-first implementation on 2026-12-09. This
 does not approve deployment, emergency use or the remaining detailed choices.
@@ -12,7 +13,7 @@ SSH, recovery-code and independent-email confirmation flow. The operator also
 approved keeping one exceptional SSH and independent-email recovery path when
 the passkey and recovery codes are unavailable, including after a restore and
 without requiring a restore. The operator chose a password-encrypted `age` file
-for offline custody. The confirmation lifecycle still needs implementation.
+for offline custody.
 The operator decided that one email both warns of the initiated recovery and
 provides its confirmation code, with no separate failed-attempt notices. The
 same email authorizes replacement-passkey registration for ten minutes; after
@@ -23,7 +24,7 @@ authorize deployment or live recovery.
 The operator chose ten single-use recovery codes and a 15-minute pause after
 five incorrect recovery-code attempts. The file and paper contain identical
 copies of the same set; neither copy creates additional uses.
-This proposal refines ADR 0017 and does not change its requirement for a normal
+This decision refines ADR 0017 and does not change its requirement for a normal
 account and registered passkey before an administrative session is issued.
 
 ## Context
@@ -32,7 +33,7 @@ An operator can lose the registered passkey. An ordinary account session or a
 recovery code alone must not become an administrative session. Recovery codes
 also cannot be allowed to reappear as unused when an older backup is restored.
 
-## Proposed decision
+## Decision
 
 1. Generate ten high-entropy, individually single-use recovery codes during the
    authorized offline enrolment workflow. Store only digests, reveal the codes
@@ -54,7 +55,7 @@ also cannot be allowed to reappear as unused when an older backup is restored.
    The same confirmed email authorizes the replacement-passkey registration
    for ten minutes, bound to the eligible account and recovery request. If it
    expires before registration, an authorized SSH operator may request a new
-   email. Define audited reissue state so a consumed recovery code need not be
+   email. Use audited reissue state so a consumed recovery code need not be
    reused, expired authorization cannot be replayed and incomplete recovery
    cannot create an administrative session. No additional confirmation email
    is needed when recovery finishes within the validity window. Cancelling
@@ -94,16 +95,15 @@ also cannot be allowed to reappear as unused when an older backup is restored.
 
 ## Implementation boundaries
 
-The first implementation may add only recovery-code storage, database access
-restrictions, restore invalidation and their tests. It must not issue codes,
-consume them, replace credentials or expose a new command/API. Such a schema
-is a foundation, not a usable recovery feature or closure of A2.
+The isolated host command supports issuance, status, recovery, reissue and
+emergency replacement. Browser registration uses the existing passkey route.
+There is no web recovery command. See the [Server runbook](../server/SERVER_OPERATIONS_AND_SECURITY.md).
 
 Recovery records belong to the explicit platform assignment, independently of
 library membership. Revoking that assignment removes its recovery records;
 re-enrolling the same account must not revive them. The application runtime
 must have no direct read/write access to the recovery table. The isolated host
-administration credential owns future transitions; encrypted backups retain
+administration credential owns recovery transitions; encrypted backups retain
 the table, but the restore compatibility procedure removes every restored
 record before service access resumes. A downgrade must refuse to discard
 nonempty recovery storage.
@@ -116,7 +116,7 @@ not just the passkey challenge, administrative session and step-up fields.
 Recheck the active account and platform assignment under the same lock used
 for code consumption; a code by itself is never authorization.
 
-## Proposed recovery protocol
+## Recovery protocol
 
 The host command runs interactively on the isolated platform-administration
 service. It checks the environment, target account and explicit role, and
@@ -140,8 +140,8 @@ administrator cause a 15-minute pause measured from the fifth failure; a
 blocked attempt must not consume a valid code or extend the pause. The shared
 counter must persist across command restarts and concurrent workers, be scoped
 to the explicit administrator and trusted host boundary, and fail closed if
-the backing store is unavailable. The pause does not delete codes. Email
-confirmation and WebAuthn remain subject to their own applicable limits.
+the backing store is unavailable. The pause does not delete codes. Five incorrect host recovery email confirmations independently
+trigger a 15-minute pause. WebAuthn remains subject to its own limits.
 
 For a valid attempt, the host locks the account, role and relevant recovery
 state in a consistent order, rechecks eligibility and commits code consumption,
@@ -154,7 +154,7 @@ available; if it is unavailable the command fails closed and reports that the
 audit could not be recorded. It must not claim an audit row exists.
 
 Registration uses the existing normal sign-in and WebAuthn registration path.
-The proposed browser ceremony requires the **same emailed confirmation** again,
+The browser ceremony requires the **same emailed confirmation** again,
 plus the authenticated account and an origin-bound WebAuthn challenge. The
 confirmation has one use at the host stage and one use for this registration,
 not an unrestricted reusable credential. Store only its digest and original
@@ -168,16 +168,17 @@ be explicitly requested, audited and limited to the same eligible account; it
 invalidates the earlier confirmation and does not ask for a consumed recovery
 code again. It cannot reset another credential, create an admin session, or
 revive an authorization invalidated by role revocation or database restore.
-The current first-passkey preparation and browser verification are not yet this
-protocol; implementation must add and test the missing binding and reissue.
+The host stores the registration digest and deadline on the administrator
+access record. The browser verifies the same confirmation through the existing
+registration path. Reissue checks the pending recovery reference.
 
 ## Protected offline delivery
 
 The operator chose two copies of the same code set: a password-encrypted
 [`age`](https://github.com/FiloSottile/age) file kept outside BOOKPILE and a
 paper copy. Use the standard interoperable `age` passphrase format rather than
-inventing a BOOKPILE-specific encryption format. Provide a pinned, reviewed
-implementation for the host and a documented independent Windows decryptor;
+inventing a BOOKPILE-specific encryption format. Use the pinned `pyrage` implementation
+on the host and a documented independent Windows decryptor;
 opening the file must not require a working BOOKPILE server. The operator
 chooses and enters a nonempty file passphrase in a protected interactive prompt;
 it must not be sent by email or recorded in logs, audit, arguments or stored
@@ -237,9 +238,9 @@ This retains the ordinary account's existing library memberships and grants no
 new ones. It does not silently bypass a failed code attempt: the operator must
 choose the exceptional action explicitly and receive a new email confirmation.
 
-## Required implementation and acceptance evidence
+## Acceptance requirements
 
-- Implement and test the protected `age` delivery and activation protocol,
+- Verify the protected `age` delivery and activation protocol,
   including interruption before and after commit, role revocation, concurrent
   attempts, readable Windows output and the ability to make the paper copy.
 - Initial issuance, issuance for existing operators and regeneration need
@@ -247,14 +248,14 @@ choose the exceptional action explicitly and receive a new email confirmation.
   and independent operator-email confirmation and replaces the old set in one
   audited transaction. Host access alone does not waive either factor.
 - The single recovery confirmation proves independent-mailbox access and also
-  authorizes registration for ten minutes. Define the two-stage binding and
+  authorizes registration for ten minutes. Verify the two-stage binding and
   safe expiry, retry and reissue so one confirmed recovery cannot authorize
   another and a credential reset cannot strand the operator.
 - The confirmation/start-warning email is sent before code entry. Accept at
   most one recovery-code attempt after each successful, unexpired email
   confirmation; a further attempt needs a new email and confirmation. Failure
   to deliver or confirm prevents code entry. Audit initiation and outcome;
-  the email reports a request, not the result. Define confirmation delivery,
+  the email reports a request, not the result. Verify confirmation delivery,
   expiration and safe retry without treating SMTP acceptance as mailbox receipt.
 - The exceptional host path requires explicit invocation, independent email
   confirmation and immutable audit. It is available for lost passkey and codes
@@ -262,9 +263,9 @@ choose the exceptional action explicitly and receive a new email confirmation.
   invalid code. Provider/host recovery remains protected by provider MFA under
   ADR 0017. This gives anyone controlling both SSH host administration and the
   operator mailbox the ability to reset a platform passkey; protect both.
-- Specify lock ordering shared with role revocation, per-administrator and
-  trusted-host attempt limits, and generic failure reporting before connecting
-  the host command. Cancellation before the host commit must not consume a
+- Verify lock ordering shared with role revocation, per-administrator and
+  trusted-host attempt limits, and generic failure reporting in the host
+  command. Cancellation before the host commit must not consume a
   code; cancellation after that commit retains the pending registration and
   never consumes a second code merely to continue it. Database/audit
   unavailability denies recovery and reports an operational failure; it cannot
@@ -284,5 +285,4 @@ It avoids a code-only web login and keeps the existing passkey boundary. A
 restore disables recovery codes until a separately authorized reissuance, so
 the operator must preserve a tested host break-glass path and independent
 mailbox. The host break-glass path needs a separate security review and
-operational rehearsal. Detailed commands belong in the Server runbook when
-implemented.
+operational rehearsal. Detailed commands belong in the Server runbook.
