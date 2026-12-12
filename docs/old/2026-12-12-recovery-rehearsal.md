@@ -14,12 +14,12 @@ the independent email confirmation then allowed registration of a replacement
 passkey and access to the administration panel. Reusing the consumed recovery
 code was rejected, and an iPhone Face ID passkey assertion continued to work.
 
-Face ID was used for both the original and replacement credentials; the operator
-could not identify which credential the phone selected in the last assertion.
-This observation does not establish that the original credential was tested
-or that it remained valid. A separate local automated test used two distinct
-synthetic keys and verified that the old key was rejected and the new key was
-accepted; it is not evidence of which key the iPhone selected. Additional
+Face ID was used for both the original and replacement credentials. The operator
+then checked the iPhone password manager and reported only one passkey entry for
+the test account, identifying the successful later assertion as the replacement.
+That observation is not a direct attempt to use the old credential. A separate
+local automated test used two distinct synthetic keys and verified that the old
+key was rejected and the new key was accepted. Additional
 recovery acceptance remains governed by the master plan. No recovery codes,
 email contents, account identifiers, network
 addresses or private-object identifiers are included here.

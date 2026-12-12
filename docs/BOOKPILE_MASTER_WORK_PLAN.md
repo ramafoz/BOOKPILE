@@ -218,8 +218,8 @@ This entire section is a **production blocker**.
 - [ ] Provide one-time hashed recovery codes generated at enrolment and require
   offline custody; one operator email confirms and warns of recovery. Code use
   is single-use and audited; no additional failure notice is required.
-  Staging: issuance and recovery succeeded; reuse was rejected. Old-key identity
-  and wider acceptance remain open. [Evidence](old/2026-12-12-recovery-rehearsal.md).
+  Staging: issuance and recovery succeeded; reuse was rejected. Wider acceptance
+  remains open. [Evidence](old/2026-12-12-recovery-rehearsal.md).
 - [x] Admin sessions use separate protected cookies with idle and absolute expiry.
   [Evidence](old/2026-12-11-completed-work-evidence.md#completed-68).
 - [x] The admin page requires an eligible account and explicit platform assignment.
