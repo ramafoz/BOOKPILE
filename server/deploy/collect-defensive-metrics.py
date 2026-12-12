@@ -266,6 +266,30 @@ def _safe_database_groups(value: object) -> list[dict[str, object]]:
     return result
 
 
+def _step_up_metric(value: object) -> dict[str, object]:
+    if not isinstance(value, dict) or set(value) != {"groups", "total"}:
+        raise SourceValidationError("Invalid step-up source")
+    groups = value["groups"]
+    if not isinstance(groups, list) or type(value["total"]) is not int:
+        raise SourceValidationError("Invalid step-up counts")
+    safe = []
+    for group in groups:
+        if (
+            not isinstance(group, dict)
+            or set(group) != {"revision", "count"}
+            or not isinstance(group["revision"], str)
+            or not SAFE_REVISION.fullmatch(group["revision"])
+            or type(group["count"]) is not int
+            or group["count"] < 1
+        ):
+            raise SourceValidationError("Invalid step-up group")
+        safe.append({**group, "scope": "admin_panel"})
+    total = sum(group["count"] for group in safe)
+    if total != value["total"]:
+        raise SourceValidationError("Inconsistent step-up total")
+    return {"groups": safe, "policy": "admin_step_up", "total": total}
+
+
 def _api_lines(args: argparse.Namespace) -> Iterable[str]:
     if args.api_fixture:
         return Path(args.api_fixture).read_text(encoding="utf-8").splitlines()
@@ -352,6 +376,7 @@ def main() -> int:
             cutoff=generated_at - timedelta(minutes=args.window_minutes),
         )
     )
+    metrics["admin_step_up_rejected"] = _step_up_metric(database.get("admin_step_up_rejected"))
     database_groups = _safe_database_groups(database.get("groups"))
     database_total = sum(group["count"] for group in database_groups)
     if database_total != database["total"]:

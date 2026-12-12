@@ -25,6 +25,7 @@ EXPECTED_METRICS = {
     "http_429",
     "http_503",
     "http_5xx",
+    "admin_step_up_rejected",
     "lease_conflicts",
     "repeated_validation_failures",
     "scanner_probes",

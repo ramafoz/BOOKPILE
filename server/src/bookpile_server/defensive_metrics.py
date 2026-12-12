@@ -17,6 +17,30 @@ SAFE_LABEL = re.compile(r"^[a-z0-9_:-]{1,80}$")
 SAFE_REVISION = re.compile(r"^[a-f0-9]{7,64}$")
 
 
+def aggregate_step_up_rejections(
+    session: Session, *, window: timedelta, now: datetime
+) -> dict[str, object]:
+    """Count rejected proofs across all administrators, grouped by source revision."""
+    if window <= timedelta(0) or window > timedelta(hours=24):
+        raise ValueError("Metric window must be between zero and 24 hours")
+    revisions = session.scalars(
+        select(SecurityEvent.details["deployment_revision"]).where(
+            SecurityEvent.event_type == "admin_step_up_rejected",
+            SecurityEvent.occurred_at >= now - window,
+            SecurityEvent.occurred_at < now,
+        )
+    )
+    counts: Counter[str] = Counter()
+    for revision in revisions:
+        if not isinstance(revision, str) or not SAFE_REVISION.fullmatch(revision):
+            raise ValueError("Invalid step-up deployment revision")
+        counts[revision] += 1
+    return {
+        "groups": [{"revision": key, "count": counts[key]} for key in sorted(counts)],
+        "total": counts.total(),
+    }
+
+
 def aggregate_lease_conflicts(
     session: Session,
     *,

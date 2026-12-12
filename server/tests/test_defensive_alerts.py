@@ -10,6 +10,7 @@ THRESHOLDS = {
     "http_429": (25, 100),
     "http_503": (1, 5),
     "http_5xx": (5, 20),
+    "admin_step_up_rejected": (5, 10),
     "lease_conflicts": (1, 5),
     "repeated_validation_failures": (10, 25),
     "scanner_probes": (10, 60),
@@ -34,6 +35,8 @@ def _groups(name: str, total: int) -> list[dict[str, object]]:
             else "edge_temporary_ban"
         ),
     }
+    if name == "admin_step_up_rejected":
+        group["scope"] = "admin_panel"
     if name == "repeated_validation_failures":
         group["repeated_clients"] = 1
     if name == "lease_conflicts":
@@ -57,6 +60,7 @@ def _payload(**totals: int) -> str:
                         "http_429": "application_http",
                         "http_503": "application_http",
                         "http_5xx": "application_http",
+                        "admin_step_up_rejected": "admin_step_up",
                         "lease_conflicts": "operation_lease",
                         "repeated_validation_failures": "five_422_per_client_in_window",
                         "scanner_probes": "caddy_edge",
@@ -144,10 +148,10 @@ def test_signals_are_grouped_and_recovery_is_explicit(tmp_path: Path) -> None:
     command, log = _fixture(tmp_path)
 
     assert _run(command, _payload()).returncode == 0
-    assert _run(command, _payload(http_429=25, scanner_probes=10)).returncode == 0
-    assert _run(command, _payload(http_429=26)).returncode == 0
-    assert _run(command, _payload(http_429=100, http_503=5)).returncode == 0
-    assert _run(command, _payload(http_429=101)).returncode == 0
+    assert _run(command, _payload(http_429=25, scanner_probes=10, admin_step_up_rejected=5)).returncode == 0
+    assert _run(command, _payload(admin_step_up_rejected=9)).returncode == 0
+    assert _run(command, _payload(admin_step_up_rejected=10, http_503=5)).returncode == 0
+    assert _run(command, _payload(admin_step_up_rejected=11)).returncode == 0
     assert _run(command, _payload()).returncode == 0
 
     calls = _calls(log)
@@ -165,11 +169,14 @@ def test_signals_are_grouped_and_recovery_is_explicit(tmp_path: Path) -> None:
         "healthchecks-defensive-warning-recovery.curl",
         "healthchecks-defensive-critical-recovery.curl",
     ]
+    assert calls[4][1]["severity"] == "warning"
+    assert calls[6][1]["severity"] == "critical"
     warning = calls[2][1]
     assert warning["severity"] == "warning"
     assert {item["metric"] for item in warning["active_metrics"]} == {
         "http_429",
         "scanner_probes",
+        "admin_step_up_rejected",
     }
     serialized = json.dumps(calls)
     for forbidden in ("client_key", "ip_address", "user_id", "library_id", "query"):
@@ -188,6 +195,19 @@ def test_missing_notification_config_fails_closed(tmp_path: Path) -> None:
     persisted = json.loads(completed.stdout)
     assert persisted["privacy"] == "aggregate_only"
     assert set(persisted["metrics"]) == set(THRESHOLDS)
+
+
+def test_old_collector_or_unexpected_step_up_scope_never_signals_recovery(tmp_path: Path) -> None:
+    command, log = _fixture(tmp_path)
+    payload = json.loads(_payload(admin_step_up_rejected=5))
+    payload["metrics"]["admin_step_up_rejected"]["groups"][0]["scope"] = "private"
+    for _ in range(2):
+        result = _run(command, json.dumps(payload))
+        assert result.returncode == 1
+        assert not result.stdout
+        assert "private" not in result.stderr
+        assert not log.exists()
+        payload["metrics"].pop("admin_step_up_rejected", None)
 
 
 def test_invalid_or_non_aggregate_input_fails_closed(tmp_path: Path) -> None:

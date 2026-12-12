@@ -337,7 +337,10 @@ def finish_step_up(
     try:
         sign_count = verify_assertion(access, proof_parameters(proof, challenge))
     except PROOF_ERRORS as exc:
-        audit.add_security_event("admin_step_up_rejected", user_id=access.user_id, ip_address=None)
+        audit.add_security_event(
+            "admin_step_up_rejected", user_id=access.user_id, ip_address=None,
+            details={"deployment_revision": get_settings().deployment_revision},
+        )
         session.commit()
         raise HTTPException(403, "WebAuthn proof was rejected") from exc
 

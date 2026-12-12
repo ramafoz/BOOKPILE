@@ -41,6 +41,7 @@ def test_host_report_round_trip_and_exact_expiry(tmp_path, source, payload, deta
 
 def test_d5_keeps_only_fixed_window_counts(tmp_path):
     metrics = {name: {"total": 0, "groups": []} for name in console_health.METRICS}
+    metrics["admin_step_up_rejected"]["total"] = 9
     metrics["http_503"] = {"total": 13, "groups": [
         {"scope": "readiness_database", "revision": "a" * 40, "count": 2},
         {"scope": "readiness_database", "revision": "b" * 40, "count": 4},

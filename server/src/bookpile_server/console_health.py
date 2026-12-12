@@ -13,7 +13,7 @@ from tempfile import NamedTemporaryFile
 REPORT_DIRECTORY = Path("/var/lib/bookpile/console-health")
 REPORT_LIFETIMES = {"backup": 35, "email": 35, "deep": 27 * 60, "d5": 35}
 METRICS = (
-    "http_429", "http_503", "lease_conflicts", "scanner_probes",
+    "http_429", "http_503", "lease_conflicts", "admin_step_up_rejected", "scanner_probes",
     "temporary_bans", "repeated_validation_failures", "http_5xx",
 )
 READINESS_SCOPES = (

@@ -813,6 +813,14 @@ def test_step_up_enforces_origin_csrf_rp_and_user_verification(operator, session
         assert browser.post(verify, headers=headers, json=proof).json()["detail"] == "WebAuthn proof was rejected"
         assert browser.post(verify, headers=headers, json=proof).json()["detail"] == "WebAuthn challenge is unavailable"
 
+    rejected = session.scalars(
+        select(SecurityEvent).where(SecurityEvent.event_type == "admin_step_up_rejected")
+    ).all()
+    assert len(rejected) == 4
+    for event in rejected:
+        assert event.ip_address is None
+        assert event.details == {"deployment_revision": admin_access.get_settings().deployment_revision}
+
 
 def test_step_up_challenge_and_proof_follow_the_admin_session_and_role(operator, session):
     browser, user_id, *_ = operator

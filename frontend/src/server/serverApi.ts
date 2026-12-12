@@ -805,7 +805,7 @@ export type AdminHealth = {
   deep: HealthReport<{ status: HealthStatus; expected: number; stored: number; missing: number; orphaned: number; mismatched: number }>;
   d5: HealthReport<{
     window_minutes: 15;
-    totals: Record<"http_429" | "http_503" | "lease_conflicts" | "scanner_probes" |
+    totals: Record<"http_429" | "http_503" | "lease_conflicts" | "admin_step_up_rejected" | "scanner_probes" |
       "temporary_bans" | "repeated_validation_failures" | "http_5xx", number>;
     readiness_503: Record<"readiness_database" | "readiness_private_objects" |
       "readiness_database_private_objects" | "readiness_legacy_unknown", number>;

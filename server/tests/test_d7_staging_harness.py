@@ -163,6 +163,21 @@ def test_staging_profile_passes_all_bounded_scenarios() -> None:
         assert forbidden not in serialized
 
 
+def test_d7_requires_step_up_coverage() -> None:
+    harness = load_harness()
+
+    def legacy_runner(command, stdin):
+        result = successful_runner(command, stdin)
+        if command[0] == "/usr/local/sbin/bookpile-defensive-metrics":
+            payload = json.loads(result)
+            del payload["metrics"]["admin_step_up_rejected"]
+            return json.dumps(payload)
+        return result
+
+    report = harness.run_harness(context(harness, legacy_runner), "baseline")
+    assert report["healthy"] is False
+
+
 def test_staging_profile_continues_after_a_failed_check() -> None:
     harness = load_harness()
 
