@@ -171,6 +171,11 @@ def test_host_recovery_requires_same_email_code_to_register_new_key(operator, se
     assert registered.json() == {"registered": True}
     assert not registered.headers.get_list("set-cookie")
     assert browser.post(f"{PREFIX}/session", headers=admin_headers).status_code == 401
+    new_options = options(browser)
+    assert new_options["public_key"]["allowCredentials"] == [
+        {"id": encoded(new_key.credential_id), "type": "public-key"}
+    ]
+    assert browser.post(f"{PREFIX}/verify", json=old_key.proof(new_options)).status_code == 403
     assertion = new_key.proof(options(browser))
     assert browser.post(f"{PREFIX}/verify", json=assertion).json() == {"registered": False}
 

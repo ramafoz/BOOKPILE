@@ -14,6 +14,7 @@ Current work and release status exist only in
 
 Notable snapshots include:
 
+- [`2026-12-12-recovery-rehearsal.md`](2026-12-12-recovery-rehearsal.md) — redacted staging recovery observations.
 - [`2026-12-11-completed-work-evidence.md`](2026-12-11-completed-work-evidence.md)
   — the detailed descriptions and evidence removed from completed plan items.
 - [`2026-12-11-defensive-evidence.md`](2026-12-11-defensive-evidence.md),
