@@ -3,6 +3,19 @@ import { english, type MessageKey } from "./locales/en";
 export { english } from "./locales/en";
 export type { MessageKey } from "./locales/en";
 
+export const rejectedStepUpLabel: Record<AppLocale, string> = {
+  en: "Rejected admin passkey checks",
+  es: "Verificaciones adicionales con passkey rechazadas",
+  gl: "Verificacións adicionais con passkey rexeitadas",
+  pt: "Verificações adicionais com passkey rejeitadas",
+  ca: "Verificacions addicionals amb passkey rebutjades",
+  it: "Verifiche aggiuntive con passkey rifiutate",
+  fr: "Vérifications supplémentaires par clé d’accès rejetées",
+  eu: "Baztertutako passkey bidezko egiaztapen gehigarriak",
+  oc: "Verificacions addicionaus damb passkey refusades",
+  zh: "管理员通行密钥二次验证被拒",
+};
+
 export const LOCALE_STORAGE_KEY = "bookpile.server.locale";
 
 // A language belongs here only after the current route is fully translated.

@@ -930,7 +930,10 @@ in the API runtime settings and recreate the API. In `/admin-access`, sign
 in with a passkey, select **View incidents** under **Security incidents**, and open a case using the
 past interval under investigation (up to 15 minutes). Refresh or filter
 cases by state. **Review events** returns at most 20 normalized events for
-an open case. If the window contains more events, close the case and open
+an open case. It also shows the panel-wide count of rejected administrative
+step-up proofs over the entire stored window, including its start and excluding
+its end. This count has no event links or address reveal and is independent
+of the 20-event limit. If the window contains more events, close the case and open
 one with a narrower interval. Closing records the transition and stops
 evidence access for that case.
 
@@ -1322,7 +1325,9 @@ they leave the window. Investigate missed pings and verify the next run.
 
 For a step-up alert, use the email UTC time to identify the preceding
 collection window manually. Check the latest D5 total in Service Health.
-Incident evidence currently supplies health and probe context only.
+Select the corresponding local interval in Security incidents and review
+the rejection count alongside health and probe events. Allow for mail delay
+when comparing the manually selected interval with the collection window.
 A rejected proof alone does not establish who attempted verification.
 Acknowledge warnings within four hours and critical alerts within 30 minutes.
 

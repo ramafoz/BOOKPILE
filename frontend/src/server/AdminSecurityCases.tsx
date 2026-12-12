@@ -1,8 +1,8 @@
 import { type FormEvent, useState } from "react";
 import AdminSecurityIpReveal from "./AdminSecurityIpReveal";
 import { useLocale } from "./LocaleContext";
-import { type AppLocale, formatLocalDateTime } from "./locale";
-import { type AdminSecurityCase, type AdminSecurityEvent, serverApi } from "./serverApi";
+import { type AppLocale, rejectedStepUpLabel, formatLocalDateTime } from "./locale";
+import { type AdminSecurityCase, serverApi } from "./serverApi";
 
 type Labels = [string, string, string, string, string, string, string, string, string, string, string,
   string, string, string, string, string, string, string, string];
@@ -33,7 +33,8 @@ export default function AdminSecurityCases({ busy, run, verifyWithKey }: Props) 
   const [status, setStatus] = useState<"open" | "closed">("open");
   const [result, setResult] = useState<Awaited<ReturnType<typeof serverApi.adminSecurityCases>> | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [events, setEvents] = useState<AdminSecurityEvent[] | null>(null);
+  const [report, setReport] = useState<Awaited<ReturnType<typeof serverApi.adminSecurityCaseEvents>> | null>(null);
+  const events = report?.events;
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [invalid, setInvalid] = useState(false);
@@ -41,7 +42,7 @@ export default function AdminSecurityCases({ busy, run, verifyWithKey }: Props) 
 
   async function load(next: "open" | "closed") {
     setSelected(null);
-    setEvents(null);
+    setReport(null);
     setRevealTarget(null);
     setResult(null);
     setStatus(next);
@@ -66,10 +67,10 @@ export default function AdminSecurityCases({ busy, run, verifyWithKey }: Props) 
   }
 
   function showEvents(item: AdminSecurityCase) {
-    setEvents(null);
+    setReport(null);
     setRevealTarget(null);
     setSelected(item.id);
-    void run(async () => setEvents((await serverApi.adminSecurityCaseEvents(item.id)).events));
+    void run(async () => setReport(await serverApi.adminSecurityCaseEvents(item.id)));
   }
 
   const [viewCases, caseStatus, ipUnavailable] = sectionCopy[locale];
@@ -114,7 +115,10 @@ export default function AdminSecurityCases({ busy, run, verifyWithKey }: Props) 
               await load("open");
             })}>{close}</button>
           </div>}
-          {selected === item.id && events && (events.length === 0 ? <p role="status">{noEvents}</p> : <>
+          {selected === item.id && report && <p role="status">{rejectedStepUpLabel[locale]} · {report.admin_step_up_rejected}</p>}
+          {selected === item.id && events && (events.length === 0 ? (
+            report?.admin_step_up_rejected === 0 && <p role="status">{noEvents}</p>
+          ) : <>
             {!verifyWithKey && <p role="status">{ipUnavailable}</p>}
             <ul className="server-admin-incident-events">{events.map((event) => <li key={event.event_id}>
               <strong>{event.event_class === "scanner_probe" ? scanner : health} · {observed}</strong>

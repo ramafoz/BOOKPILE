@@ -838,7 +838,7 @@ export const serverApi = {
   openAdminSecurityCase: (window_start: string, window_end: string) =>
     securityCaseRequest<{ case_id: string }>("open", { window_start, window_end }),
   closeAdminSecurityCase: (case_id: string) => securityCaseRequest<void>("close", { case_id }),
-  adminSecurityCaseEvents: (case_id: string) => securityCaseRequest<{ events: AdminSecurityEvent[] }>("events", { case_id }),
+  adminSecurityCaseEvents: (case_id: string) => securityCaseRequest<{ events: AdminSecurityEvent[]; admin_step_up_rejected: number }>("events", { case_id }),
   revealAdminSecurityCaseIp: (case_id: string, event_id: string, reason: AdminIpRevealReason) =>
     securityCaseRequest<{ client_ip: string }>("reveal", { case_id, event_id, reason }),
   adminHealth: () => request<AdminHealth>(

@@ -4,13 +4,13 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, ValidationError
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
 from ... import console_evidence
 from ...config import get_settings
-from ...models import AdminSecurityCase, AdminSecurityCaseEvent
+from ...models import AdminSecurityCase, AdminSecurityCaseEvent, SecurityEvent
 from ...services.auth import utc_value
 from ..dependencies import SessionDependency
 from .admin_access import (
@@ -153,6 +153,14 @@ def load_case_events(selection: CaseSelection, access: AdminSession, session: Se
             raise HTTPException(401, "Platform session required")
         if any(not utc_value(case.window_start) <= event.occurred_at < utc_value(case.window_end) for event in events):
             raise console_evidence.EvidenceUnavailable
+        # Count the full stored interval independently of the broker's page limit.
+        rejected = session.execute(
+            select(func.count()).select_from(SecurityEvent).where(
+                SecurityEvent.event_type == "admin_step_up_rejected",
+                SecurityEvent.occurred_at >= case.window_start,
+                SecurityEvent.occurred_at < case.window_end,
+            )
+        ).scalar_one()
         linked = set(session.scalars(select(AdminSecurityCaseEvent.event_id).where(
             AdminSecurityCaseEvent.case_id == case.id
         )))
@@ -162,7 +170,7 @@ def load_case_events(selection: CaseSelection, access: AdminSession, session: Se
     except (console_evidence.EvidenceUnavailable, SQLAlchemyError):
         session.rollback()
         raise HTTPException(503, "Normalized evidence is unavailable") from None
-    return {"events": events}
+    return {"events": events, "admin_step_up_rejected": rejected}
 
 
 @router.post("/events", dependencies=[Depends(limit_attempt)], name="admin_list_security_case_events")
