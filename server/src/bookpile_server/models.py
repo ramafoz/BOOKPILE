@@ -154,6 +154,29 @@ class PlatformAdminRecoveryCode(Base):
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PlatformAdminRecoveryState(Base):
+    """Host-only state for a bounded, resumable recovery operation."""
+
+    __tablename__ = "platform_admin_recovery_state"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "role"], ["platform_roles.user_id", "platform_roles.role"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("failed_attempts >= 0 AND failed_attempts <= 5", name="ck_admin_recovery_attempts"),
+        CheckConstraint("email_failed_attempts >= 0 AND email_failed_attempts <= 5", name="ck_admin_recovery_email_attempts"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    role: Mapped[str] = mapped_column(String(16), server_default="SYSTEM_ADMIN")
+    active_issuance: Mapped[UUID | None] = mapped_column(Uuid)
+    failed_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    email_failed_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    email_blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pending_recovery: Mapped[UUID | None] = mapped_column(Uuid)
+
+
 class PlatformAdminAccess(Base):
     __tablename__ = "platform_admin_access"
     __table_args__ = (

@@ -1825,10 +1825,72 @@ including those unused when the backup was made, and reapplies the runtime
 denial before returning. Do not retain restored codes for later use. A downgrade
 through `0034` refuses to discard a nonempty table; an application rollback is
 not permission to erase recovery records or downgrade the schema. Recovery
-issuance and emergency procedures must be implemented and accepted separately.
+issuance and emergency procedures require separate operational acceptance.
 For snapshots from before `0034`, restore verification compares the tables in
 the restored schema with the encrypted manifest; it does not require the new
 table to exist before the restored database is subsequently migrated.
+
+Migration `0035_admin_recovery_state` adds host-only issuance and recovery state.
+Restore removes that state and denies runtime access before service resumes;
+downgrade refuses to discard it while populated.
+
+For offline recovery issuance, the administrator must already have a registered
+passkey and an active platform session. Start the `platform-admin` service with
+entrypoint `bookpile-platform-recovery` and the `issue` action, using a unique
+container name. Confirm the exact operation on the host. Enter a chosen file
+passphrase privately; the command prints only the encrypted file path and a
+non-secret reference. The file lives in an operator-only tmpfs and expires after
+30 minutes; it is also removed when the container exits. No plaintext codes are
+written on the host.
+
+With the previously selected environment, account and opaque operator variables,
+start the named interactive container on the host:
+
+```bash
+BOOKPILE_PLATFORM_ADMIN_ENV_FILE=.env.platform-admin docker compose --env-file "$BOOKPILE_DEPLOY_ENV" -f server/compose.production.yaml run --rm --name bookpile-recovery-transfer --no-deps --pull never --entrypoint bookpile-platform-recovery platform-admin issue "$TARGET_ACCOUNT_UUID" --operator "$OPERATOR_ID" --reason bootstrap
+```
+
+While that command waits, use a separate connection to stream the ciphertext from
+the running container with `docker exec` and `cat` over SSH into an exclusively
+created file on the operator's computer. Docker does not support `docker cp`
+from a tmpfs mount. Verify the transferred file opens with an independent, trusted
+Windows `age` executable, then make the identical paper copy privately. Do not
+paste codes or the passphrase into evidence. In the admin panel select the
+recovery-code passkey verification, then confirm both copies using the displayed
+reference and enter the independent-email code in the host prompt. The command
+activates the new set only if the passkey verification and email remain valid.
+If the connection drops after activation, the audited `status` action reports
+the active issuance reference without revealing codes. An unconfirmed file is
+not an active set.
+
+For example, from Windows with Python and SSH available, substitute the SSH
+configuration alias, displayed reference and an existing private local directory
+in this one-line command. It writes exclusively to a new local file; if SSH fails,
+remove the incomplete local file before retrying. It never writes plaintext on
+the server:
+
+```powershell
+python -c "import subprocess; f=open(r'C:\PRIVATE-DIRECTORY\recovery.age','xb'); p=subprocess.run(['ssh','STAGING-SSH-ALIAS','docker','exec','bookpile-recovery-transfer','cat','/run/bookpile-recovery/bookpile-recovery-REFERENCE.age'],stdout=f); f.close(); raise SystemExit(p.returncode)"
+```
+
+Open the file locally with the independently installed official `age` tool and
+the chosen passphrase. Its decrypted contents are sensitive: use a private screen
+and do not capture its output in logs or chat. The reference inside must match
+the host prompt. After confirming the file and paper copies, verify the passkey
+in the panel and type the displayed `SAVED <reference>` confirmation in the host
+terminal. Complete the independent-email confirmation before it expires.
+
+The host `recover` action checks the independent email before requesting one
+recovery code. The same email code is required again when registering the new
+passkey in the browser. Five incorrect recovery-code attempts cause a 15-minute
+pause; five incorrect host email confirmations independently cause the same
+pause. Blocked attempts do not extend either pause. `reissue` requires the reference of the incomplete
+recovery and sends a fresh email without consuming another recovery code.
+`emergency` is a separate explicit host action for loss of both passkey and
+codes; it uses the independent email and invalidates every old recovery code.
+Each action requires its exact typed confirmation, an active verified account,
+the explicit platform assignment and immutable audit. These actions must be
+rehearsed with synthetic identities and separately authorized before live use.
 
 Sign into the target account normally and open `/admin-access` on the approved
 origin in a current browser. If already signed in, first reload the ordinary

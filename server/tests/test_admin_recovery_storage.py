@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
-from bookpile_server.models import PlatformAdminRecoveryCode, PlatformRole, User
+from bookpile_server.models import PlatformAdminRecoveryCode, PlatformAdminRecoveryState, PlatformRole, User
 
 
 @pytest.fixture
@@ -54,10 +54,25 @@ def test_storage_rejects_duplicate_and_backdated_consumption(session, administra
 
 def test_role_revocation_and_reenrolment_do_not_revive_codes(session, administrator):
     session.add(PlatformAdminRecoveryCode(user_id=administrator, code_hash=b"a" * 32))
+    session.add(PlatformAdminRecoveryState(user_id=administrator, failed_attempts=4, pending_recovery=uuid4()))
     session.commit()
     session.execute(delete(PlatformRole).where(PlatformRole.user_id == administrator))
     session.commit()
     session.add(PlatformRole(user_id=administrator, role="SYSTEM_ADMIN"))
     session.commit()
     assert session.scalar(select(PlatformAdminRecoveryCode)) is None
+    assert session.scalar(select(PlatformAdminRecoveryState)) is None
     assert session.get(User, administrator) is not None
+
+
+def test_recovery_state_requires_role_and_bounds_failed_attempts(session, administrator):
+    with pytest.raises(IntegrityError), session.begin_nested():
+        session.add(PlatformAdminRecoveryState(user_id=uuid4()))
+        session.flush()
+    for attempts in (-1, 6):
+        with pytest.raises(IntegrityError), session.begin_nested():
+            session.add(PlatformAdminRecoveryState(user_id=administrator, failed_attempts=attempts))
+            session.flush()
+        with pytest.raises(IntegrityError), session.begin_nested():
+            session.add(PlatformAdminRecoveryState(user_id=administrator, email_failed_attempts=attempts))
+            session.flush()

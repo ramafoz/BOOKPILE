@@ -20,6 +20,7 @@ dependencies = [
   "pillow==13.0.0",
   "pillow-heif==1.4.0",
   "python-multipart==0.0.34",
+  "pyrage==1.4.0",
   "sentry-sdk==2.66.1",
   "sqlalchemy==2.0.58",
   "uvicorn[standard]==0.34.3",
@@ -42,6 +43,7 @@ bookpile-defensive-limits = "bookpile_server.cli.defensive_limits:main"
 bookpile-defensive-metrics = "bookpile_server.cli.defensive_metrics:main"
 bookpile-admin-audit = "bookpile_server.cli.admin_audit:main"
 bookpile-platform-admin = "bookpile_server.cli.platform_admin:main"
+bookpile-platform-recovery = "bookpile_server.cli.platform_recovery:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

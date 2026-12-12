@@ -539,14 +539,15 @@ def test_full_restore_verifies_before_database_restore(tmp_path: Path) -> None:
     assert manifest["schema_revision"] == "0021_email_outbox"
 
 
-@pytest.mark.parametrize("remaining_codes,remaining_confirmations,books,accepted", [
-    (0, 0, 2, True), (1, 0, 2, False), (0, 1, 2, False), (0, 0, 1, False),
+@pytest.mark.parametrize("remaining_codes,remaining_state,remaining_confirmations,books,accepted", [
+    (0, 0, 0, 2, True), (1, 0, 0, 2, False), (0, 1, 0, 2, False),
+    (0, 0, 1, 2, False), (0, 0, 0, 1, False),
 ])
 def test_restore_requires_authorization_records_cleared_and_other_counts_unchanged(
-    tmp_path, remaining_codes, remaining_confirmations, books, accepted,
+    tmp_path, remaining_codes, remaining_state, remaining_confirmations, books, accepted,
 ):
     counts = {"books": 2, "users": 1, "platform_admin_recovery_codes": 3,
-              "platform_account_confirmations": 1}
+              "platform_admin_recovery_state": 1, "platform_account_confirmations": 1}
     service, _, result = create_snapshot(tmp_path, counts=counts)
     target = FilesystemCoverStorage(tmp_path / "restore-target")
 
@@ -556,6 +557,7 @@ def test_restore_requires_authorization_records_cleared_and_other_counts_unchang
             restore_database=lambda _path: None,
             read_table_counts=lambda: {**counts, "books": books,
                                       "platform_admin_recovery_codes": remaining_codes,
+                                      "platform_admin_recovery_state": remaining_state,
                                       "platform_account_confirmations": remaining_confirmations},
         )
 

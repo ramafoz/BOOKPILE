@@ -55,6 +55,8 @@ from bookpile_server.models import (
     PersonalBookRecord,
     PlatformAdminAccess,
     PlatformAdminRecoveryCode,
+    PlatformAdminRecoveryState,
+    PlatformRole,
     PlatformAccountConfirmation,
     OperationLease,
     RateLimitBucket,
@@ -69,6 +71,9 @@ from bookpile_server.models import (
     VisualShelfLayout,
 )
 from bookpile_server.operational_backup import PostgresTools
+from bookpile_server.platform_recovery import (
+    RecoveryRequest, _emergency_with_confirmed_email, _recover_with_confirmed_email,
+)
 from bookpile_server.operational_backup import OperationalBackupService
 from bookpile_server.cli.operational_backup import table_counts
 from bookpile_server.repositories.account_actions import AccountActionRepository
@@ -110,6 +115,142 @@ from bookpile_server.services.storage_domain import InsufficientSharedCapacity
 
 TEST_DATABASE_URL = os.getenv("BOOKPILE_SERVER_TEST_DATABASE_URL")
 RESTORE_TEST_DATABASE_URL = os.getenv("BOOKPILE_SERVER_RESTORE_TEST_DATABASE_URL")
+
+
+@pytest.mark.skipif(not TEST_DATABASE_URL, reason="Disposable PostgreSQL database required")
+def test_postgresql_simultaneous_recovery_consumes_one_code(monkeypatch):
+    from hashlib import sha256
+
+    url = make_url(TEST_DATABASE_URL)
+    assert url.get_backend_name() == "postgresql" and (url.database or "").endswith("_test")
+    monkeypatch.setenv("BOOKPILE_SERVER_DATABASE_URL", TEST_DATABASE_URL)
+    engine = create_engine(url)
+    alembic = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(alembic, "head")
+    user_id = uuid4()
+    now = datetime.now(UTC)
+    code = bytes(range(16))
+    try:
+        with Session(engine) as session, session.begin():
+            session.add(User(id=user_id, username="recovery-race", email="race@example.test",
+                             password_hash="unused", state="active", email_verified_at=now))
+            session.flush()
+            session.add(PlatformRole(user_id=user_id, role="SYSTEM_ADMIN"))
+            session.flush()
+            session.add(PlatformAdminAccess(user_id=user_id, bootstrap_hash="a" * 64,
+                                            bootstrap_expires_at=now, credential_id=b"race-key",
+                                            public_key=b"race-public-key", sign_count=1))
+            session.add(PlatformAdminRecoveryCode(user_id=user_id, code_hash=sha256(code).digest()))
+        barrier = Barrier(2)
+
+        def attempt(_):
+            request = RecoveryRequest(user_id, "test-operator", "incident-response", uuid4())
+            barrier.wait()
+            return _recover_with_confirmed_email(
+                engine, request, operator_email="independent@example.test", confirmation="synthetic-mail-code",
+                expires_at=datetime.now(UTC) + timedelta(minutes=10), recovery_code=code.hex(),
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(attempt, range(2)))
+        assert sorted(results) == [False, True]
+        with Session(engine) as session:
+            assert session.get(PlatformAdminRecoveryCode, (user_id, sha256(code).digest())).consumed_at is not None
+            assert session.get(PlatformAdminAccess, user_id).credential_id is None
+            assert session.get(PlatformAdminRecoveryState, user_id).pending_recovery is not None
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+            # This test owns a fresh disposable `_test` database. The audit
+            # migration intentionally refuses downgrade until its rows are removed.
+            connection.execute(text("TRUNCATE admin_audit.entries"))
+            connection.execute(text(
+                "UPDATE admin_audit.chain_state SET last_sequence_id = 0, last_hash = repeat('0', 64)"
+            ))
+        command.downgrade(alembic, "base")
+        engine.dispose()
+
+
+@pytest.mark.skipif(not TEST_DATABASE_URL or not RESTORE_TEST_DATABASE_URL,
+                    reason="Two disposable PostgreSQL databases required")
+def test_restore_incomplete_recovery_allows_fresh_emergency(monkeypatch, tmp_path):
+    source_url, target_url = make_url(TEST_DATABASE_URL), make_url(RESTORE_TEST_DATABASE_URL)
+    assert source_url.get_backend_name() == target_url.get_backend_name() == "postgresql"
+    assert (source_url.database or "").endswith("_test") and (target_url.database or "").endswith("_test")
+    assert source_url != target_url
+    monkeypatch.setenv("BOOKPILE_SERVER_DATABASE_URL", TEST_DATABASE_URL)
+    source, target = create_engine(source_url), create_engine(target_url)
+    alembic = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    service = OperationalBackupService(MemoryRepository(), encryption_secret="synthetic-test-secret",
+                                       staging_root=tmp_path / "staging")
+    source_objects = FilesystemCoverStorage(tmp_path / "source")
+    target_objects = FilesystemCoverStorage(tmp_path / "target")
+    user_id, old_reference = uuid4(), uuid4()
+    target_was_empty = False
+    try:
+        command.upgrade(alembic, "head")
+        now = datetime.now(UTC)
+        with Session(source) as session, session.begin():
+            session.add(User(id=user_id, username="incomplete-recovery", email="incomplete@example.test",
+                             password_hash="unused", state="active", email_verified_at=now))
+            session.flush()
+            session.add(PlatformRole(user_id=user_id, role="SYSTEM_ADMIN"))
+            session.flush()
+            session.add(PlatformAdminAccess(user_id=user_id, bootstrap_hash="a" * 64,
+                                            bootstrap_expires_at=now + timedelta(minutes=10)))
+            session.add(PlatformAdminRecoveryState(user_id=user_id, pending_recovery=old_reference))
+        with source.connect() as connection:
+            transaction = connection.begin()
+            connection.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            snapshot = connection.scalar(text("SELECT pg_export_snapshot()"))
+            counts = table_counts(connection)
+            result = service.create(
+                create_database_dump=lambda path: PostgresTools(TEST_DATABASE_URL).dump(path, snapshot=snapshot),
+                source_objects=source_objects, expected_objects=[], table_counts=counts,
+                schema_revision="0035_admin_recovery_state", deployment_revision="synthetic",
+            )
+            transaction.rollback()
+
+        def verify_empty():
+            nonlocal target_was_empty
+            assert not inspect(target).get_table_names(schema="public")
+            target_was_empty = True
+
+        def restored_counts():
+            with target.connect() as connection:
+                return table_counts(connection, restored_schema=True)
+
+        service.restore(result.backup_id, target_objects=target_objects, ensure_database_empty=verify_empty,
+                        restore_database=PostgresTools(RESTORE_TEST_DATABASE_URL).restore,
+                        read_table_counts=restored_counts)
+        with Session(target) as session:
+            assert session.get(PlatformAdminAccess, user_id).credential_id is None
+            assert session.get(PlatformAdminRecoveryState, user_id) is None
+            assert session.get(PlatformAdminAccess, user_id).bootstrap_expires_at <= datetime.now(UTC)
+        new_reference = uuid4()
+        request = RecoveryRequest(user_id, "test-operator", "incident-response", new_reference)
+        assert _emergency_with_confirmed_email(
+            target, request, operator_email="independent@example.test", confirmation="new-synthetic-confirmation",
+            expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        )
+        with Session(target) as session:
+            assert session.get(PlatformAdminRecoveryState, user_id).pending_recovery == new_reference
+            assert session.get(PlatformAdminAccess, user_id).bootstrap_hash == hash_session_secret(
+                "new-synthetic-confirmation"
+            )
+            assert session.scalar(select(PlatformAdminRecoveryCode)) is None
+    finally:
+        if target_was_empty:
+            with target.begin() as connection:
+                connection.execute(text("DROP SCHEMA IF EXISTS platform_actions CASCADE"))
+                connection.execute(text("DROP SCHEMA IF EXISTS admin_audit CASCADE"))
+                connection.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+                connection.execute(text("CREATE SCHEMA public"))
+        with source.begin() as connection:
+            connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+        command.downgrade(alembic, "base")
+        source.dispose()
+        target.dispose()
 
 
 @pytest.mark.skipif(not TEST_DATABASE_URL or not RESTORE_TEST_DATABASE_URL,
@@ -216,7 +357,7 @@ def test_postgresql_admin_recovery_storage_boundary(monkeypatch):
             command.downgrade(alembic, "0033_admin_security_cases")
         with engine.begin() as connection:
             assert connection.scalar(text("SELECT count(*) FROM platform_admin_recovery_codes")) == 1
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0034_admin_recovery_storage"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0035_admin_recovery_state"
             connection.execute(text("SET LOCAL ROLE bookpile_runtime"))
             for statement in (
                 "SELECT * FROM platform_admin_recovery_codes",
@@ -224,6 +365,11 @@ def test_postgresql_admin_recovery_storage_boundary(monkeypatch):
                 "UPDATE platform_admin_recovery_codes SET consumed_at = now()",
                 "DELETE FROM platform_admin_recovery_codes",
                 "TRUNCATE platform_admin_recovery_codes",
+                "SELECT * FROM platform_admin_recovery_state",
+                "INSERT INTO platform_admin_recovery_state (user_id) VALUES (:id)",
+                "UPDATE platform_admin_recovery_state SET failed_attempts = 0",
+                "DELETE FROM platform_admin_recovery_state",
+                "TRUNCATE platform_admin_recovery_state",
             ):
                 with pytest.raises(DBAPIError) as denied, connection.begin_nested():
                     connection.execute(text(statement), data)
@@ -1252,6 +1398,10 @@ def test_postgresql_migration_and_tenant_scope(tmp_path: Path) -> None:
                     PlatformAdminRecoveryCode(user_id=platform_user_id, code_hash=b"b" * 32,
                                               created_at=now, consumed_at=now),
                 ])
+                session.add(PlatformAdminRecoveryState(
+                    user_id=platform_user_id, active_issuance=uuid4(), failed_attempts=5,
+                    blocked_until=now + timedelta(minutes=15), pending_recovery=uuid4(),
+                ))
             with engine.connect() as connection:
                 assert connection.scalar(text("""
                     SELECT has_table_privilege('bookpile_backup', 'platform_admin_recovery_codes', 'SELECT')
@@ -1288,9 +1438,13 @@ def test_postgresql_migration_and_tenant_scope(tmp_path: Path) -> None:
                     assert restored.scalar(text("SELECT user_id FROM platform_roles")) == platform_user_id
                     assert restored.scalar(text("SELECT count(*) FROM platform_account_confirmations")) == 0
                     assert restored.scalar(text("SELECT count(*) FROM platform_admin_recovery_codes")) == 0
+                    assert restored.scalar(text("SELECT count(*) FROM platform_admin_recovery_state")) == 0
                     for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"):
                         assert restored.scalar(text("""
                             SELECT has_table_privilege('bookpile_runtime', 'platform_admin_recovery_codes', :privilege)
+                        """), {"privilege": privilege}) is False
+                        assert restored.scalar(text("""
+                            SELECT has_table_privilege('bookpile_runtime', 'platform_admin_recovery_state', :privilege)
                         """), {"privilege": privilege}) is False
                     assert restored.scalar(text("""
                         SELECT has_function_privilege('bookpile_runtime',

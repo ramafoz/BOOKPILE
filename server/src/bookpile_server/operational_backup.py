@@ -121,6 +121,10 @@ BEGIN
         DELETE FROM public.platform_admin_recovery_codes;
         REVOKE ALL ON public.platform_admin_recovery_codes FROM PUBLIC, bookpile_runtime;
     END IF;
+    IF to_regclass('public.platform_admin_recovery_state') IS NOT NULL THEN
+        DELETE FROM public.platform_admin_recovery_state;
+        REVOKE ALL ON public.platform_admin_recovery_state FROM PUBLIC, bookpile_runtime;
+    END IF;
     IF to_regclass('public.platform_admin_access') IS NOT NULL THEN
         UPDATE public.platform_admin_access
         SET bootstrap_expires_at = least(bootstrap_expires_at, now()),
@@ -159,6 +163,9 @@ BEGIN
         END IF;
         IF to_regclass('public.platform_admin_recovery_codes') IS NOT NULL THEN
             GRANT SELECT ON public.platform_admin_recovery_codes TO bookpile_backup;
+        END IF;
+        IF to_regclass('public.platform_admin_recovery_state') IS NOT NULL THEN
+            GRANT SELECT ON public.platform_admin_recovery_state TO bookpile_backup;
         END IF;
         IF to_regclass('public.account_suspensions') IS NOT NULL THEN
             GRANT SELECT ON public.account_suspensions TO bookpile_backup;
@@ -638,7 +645,8 @@ class OperationalBackupService:
                 expected_counts = dict(manifest["table_counts"])
                 # The restore contract intentionally clears these authorization
                 # records. Require zero, rather than ignoring their counts.
-                for table in ("platform_admin_recovery_codes", "platform_account_confirmations"):
+                for table in ("platform_admin_recovery_codes", "platform_admin_recovery_state",
+                              "platform_account_confirmations"):
                     if table in expected_counts:
                         expected_counts[table] = 0
                 if actual_counts != expected_counts:
