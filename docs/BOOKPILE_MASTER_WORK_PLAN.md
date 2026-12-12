@@ -639,6 +639,8 @@ and the product extensions in section 13 remain outside the Server beta gate.
 
 Staging runs `ae78435`; both temporary administrator assignments remain until
 their authorized closeout. A2, A4, A5 and production-readiness gates remain open.
+After the recovery rehearsal, measure staging disk use and address the existing
+[I3 housekeeping task](#i3--immutable-promotion-pipeline) as appropriate.
 
 ### Implementation phase 1 — Complete the console route matrix
 
