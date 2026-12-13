@@ -582,14 +582,11 @@ implementation task in this section.
 
 ### P5 — Console improvements
 
-These improvements do not block the private beta.
+[Decision, safeguards and residual risks](adr/0017-console-acceptance-scope.md).
 
-- [ ] Limit repeated SSH role-confirmation emails per target and action.
-  Agreed limits are one minute between sends and a 15-minute pause after
-  five incorrect enrolment codes. Keep revocation independent with only
-  the one-minute resend interval. Test concurrency, restarts and delivery failure.
-- [ ] Exercise simultaneous code-set regeneration and forced interruption
-  immediately before and after activation. Include manual reissue after interruption.
+- [ ] Limit repeated SSH role-confirmation emails.
+- [ ] Exercise simultaneous regeneration and interrupted activation.
+- [ ] Rehearse interrupted registration and confirmation reissue.
 
 ## 14. Execution order
 
