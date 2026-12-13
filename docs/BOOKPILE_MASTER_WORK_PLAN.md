@@ -253,8 +253,8 @@ This entire section is a **production blocker**.
 - [ ] For administrator enrolment/revocation, account suspension/reactivation
   and recovery-code regeneration, require an additional single-use confirmation
   sent to the separately configured operator email, expiring after ten minutes.
-  These flows exist. Rehearse full-set replacement and exceptional recovery
-  separately from initial issuance and normal recovery. Review repeat host
+  Full-set replacement and exceptional recovery were rehearsed on staging.
+  [Evidence](old/2026-12-13-a2-staging-evidence.md). Review repeat host
   role-confirmation requests before changing their limits.
 - [ ] Rate-limit admin login, WebAuthn assertions, recovery codes and email
   confirmations by the applicable trusted client/host and administrator
@@ -262,8 +262,10 @@ This entire section is a **production blocker**.
   The registration and sign-in flows enforce shared limits by validated IP
   and authenticated account. [D5](DEFENSIVE_METRIC_CATALOGUE.md) counts rejected
   step-up proofs panel-wide. Open incidents show a count for the selected
-  interval. Host rollout, staging acceptance and remaining limit verification
-  are open.
+  interval. Staging delivery and recovery passed with synthetic metric values.
+  The operator accepts that real rejected-proof alert testing does not block
+  launch. Remaining limit verification is open.
+  [Evidence](old/2026-12-13-a2-staging-evidence.md).
 
 #### Staging passkey and session rehearsal — 2026-11-26
 
