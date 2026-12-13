@@ -23,6 +23,8 @@ Other documentation has a narrower role:
 - [`server/`](server/README.md) contains active Server deployment, backup,
   storage, email and security runbooks. They must not maintain independent
   pending-work lists.
+- [Console acceptance scope](adr/0017-console-acceptance-scope.md) explains the safeguards and residual risks accepted for private beta.
+- [Console acceptance review](old/2026-12-13-console-acceptance.md) links the Server panel decisions to rehearsal and test evidence.
 - [Console evidence review](old/2026-12-12-console-review.md) records the
   Server route review, recovery evidence and operator-reported storage check.
 - [`old/`](old/README.md) contains historical plans, completed checklists,

@@ -241,8 +241,8 @@ choose the exceptional action explicitly and receive a new email confirmation.
 ## Acceptance requirements
 
 - Verify the protected `age` delivery and activation protocol,
-  including interruption before and after commit, role revocation, concurrent
-  attempts, readable Windows output and the ability to make the paper copy.
+  including refusal to activate unconfirmed material, role revocation,
+  readable Windows output and the ability to make the paper copy.
 - Initial issuance, issuance for existing operators and regeneration need
   separate eligibility rules. Regeneration consumes current passkey step-up
   and independent operator-email confirmation and replaces the old set in one
@@ -271,12 +271,13 @@ choose the exceptional action explicitly and receive a new email confirmation.
   unavailability denies recovery and reports an operational failure; it cannot
   promise an audit row in an unavailable database.
 
-Acceptance must distinguish schema tests, transaction/privilege/concurrency
-tests, real email delivery and the complete operator rehearsal. In particular,
-exercise process exits before/after commit, failed delivery and requested retry, revoked
-roles, stale confirmations, concurrent use/regeneration and a backup made
-before code consumption restored after consumption. A restored code must be
-unusable even though it was unused in the backup.
+Distinguish schema and transaction tests, real email delivery and operator
+rehearsals. For private beta, verify delivery failure, retry, revoked roles,
+stale confirmations, simultaneous use of one code and restoration of a backup
+taken before consumption. Restored codes must be unusable. Automated reissue
+coverage suffices for interrupted registration. The operator accepts this
+scope without forced process exits around activation or simultaneous
+regeneration trials. Atomic replacement and audit requirements still apply.
 
 ## Consequences
 

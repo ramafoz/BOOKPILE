@@ -55,7 +55,8 @@ host-administration service.
 
 ## Consequences
 
-- The console and its complete acceptance suite are production blockers.
+- The [acceptance scope](0017-console-acceptance-scope.md) records the
+  accepted evidence, residual risks and SSH role-confirmation policy.
 - The public web origin may carry the console, but possession of a normal
   session or account password alone is insufficient to enter it.
 - Host recovery remains an off-host break-glass procedure protected by provider
