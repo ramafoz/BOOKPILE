@@ -1,6 +1,6 @@
 # BOOKPILE master work plan
 
-Status date: 2026-12-11
+Status date: 2026-12-13
 
 This is the single authoritative source for BOOKPILE delivery status, remaining
 work and release gates. A task is complete only when its checkbox is marked and
@@ -213,63 +213,19 @@ This entire section is a **production blocker**.
 
 ### A2 — Strong authentication
 
-- [x] Admin sessions require a normal account and a registered passkey or security key.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-67).
-- [ ] Provide one-time hashed recovery codes generated at enrolment and require
-  offline custody; one operator email confirms and warns of recovery. Code use
-  is single-use and audited; no additional failure notice is required.
-  Staging: issuance and recovery succeeded; reuse was rejected. Wider acceptance
-  remains open. [Evidence](old/2026-12-12-recovery-rehearsal.md).
-- [x] Admin sessions use separate protected cookies with idle and absolute expiry.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-68).
-- [x] The admin page requires an eligible account and explicit platform assignment.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-69).
-- [ ] Require a WebAuthn step-up performed within the previous five minutes for
-  every destructive action. Closing an incident requires a valid admin
-  session without additional step-up by operator decision.
-  The reusable Server guard requires the ordinary session, explicit platform
-  role and independent admin session, then checks a separate user-verified
-  assertion with a strict five-minute cutoff. The
-  [API regressions](../server/tests/test_admin_access.py) exercise the guard
-  through a test-only route. The
-  [PostgreSQL rehearsal](../server/tests/test_postgresql_integration.py) checks
-  concurrent consumption under the runtime role and discards step-up state on
-  restore. Account-invitation revocation applies the guard at its real entry
-  point. Keep this criterion open until the remaining applicable A4 routes
-  enforce it and pass acceptance through their actual entry points.
-  A subsequent Server change invalidates an earlier grant as soon as a new
-  reverification starts. The real incident reveal route regression checks that
-  a pending or failed replacement assertion cannot use the old grant and that
-  a fresh successful assertion permits one broker request. This is automated
-  evidence only; the wider A2 criterion and staging acceptance remain open.
-  On 2026-12-09, staging deployed revision `f7509e4` after a verified backup;
-  readiness and deep reconciliation were healthy with 433 expected and stored
-  private objects and no discrepancies. The operator signed into the console
-  on mobile, created a disposable invitation, cancelled the passkey prompt for
-  revocation and observed that it remained available; a subsequent successful
-  passkey assertion revoked it. The cancellation displayed a generic error.
-  This human check does not exercise reuse of an earlier step-up grant; that
-  case remains evidenced by the automated regression above.
-- [ ] For administrator enrolment/revocation, account suspension/reactivation
-  and recovery-code regeneration, require an additional single-use confirmation
-  sent to the separately configured operator email, expiring after ten minutes.
-  Full-set replacement and exceptional recovery were rehearsed on staging.
-  [Evidence](old/2026-12-13-a2-staging-evidence.md). Review repeat host
-  role-confirmation requests before changing their limits.
-- [ ] Rate-limit admin login, WebAuthn assertions, recovery codes and email
-  confirmations by the applicable trusted client/host and administrator
-  identity; audit failed recovery-code attempts and alert on repeated step-up.
-  The registration and sign-in flows enforce shared limits by validated IP
-  and authenticated account. [D5](DEFENSIVE_METRIC_CATALOGUE.md) counts rejected
-  step-up proofs panel-wide. Open incidents show a count for the selected
-  interval. Staging delivery and recovery passed with synthetic metric values.
-  The operator accepts that real rejected-proof alert testing does not block
-  launch. Remaining limit verification is open.
-  [Evidence](old/2026-12-13-a2-staging-evidence.md).
+Accepted on 2026-12-13 through staging `d638c55` and earlier rehearsals.
+[Evidence and scope](old/2026-12-13-console-acceptance.md#authentication-and-recovery).
 
-#### Staging passkey and session rehearsal — 2026-11-26
-
-[Detailed staging evidence](old/2026-12-11-admin-console-evidence.md).
+- [x] Separate authenticated admin sessions require a normal session, explicit
+  assignment and passkey, with idle and absolute expiry.
+- [x] Five-minute step-up protects destructive panel operations and address
+  disclosure. Incident closure retains session and CSRF checks.
+- [x] Independent ten-minute email confirmation protects role changes,
+  suspension, reactivation and recovery-code replacement.
+- [x] Audited single-use recovery, offline custody, regeneration and emergency
+  replacement passed the accepted rehearsals.
+- [x] Web and recovery limits, failure audit and D5 alert delivery accepted.
+  Synthetic threshold tests suffice for launch. See [future work](#p5--console-improvements).
 
 ### A3 — Immutable audit
 
@@ -291,23 +247,13 @@ This entire section is a **production blocker**.
 
 ### A4 — Allowed console capabilities
 
-- [x] Administrators can create and revoke account invitations.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-77).
-- [x] Administrators can inspect minimal account state, suspend/reactivate and revoke sessions.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-78).
-- [x] Administrators can inspect privacy-minimized storage entitlement and aggregate capacity.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-79).
-- [x] Administrators can view service health and sanitized operational metrics.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-80).
-- [x] Administrators can review bounded security cases and normalized events.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-81).
-- [x] An incident-bound, passkey-verified single-event address reveal is audited.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-82).
-- [ ] Provide no shell, Docker control, SQL console, secret viewer, raw-log
-  browser, email body/token access, impersonation or private-library browsing.
-  Only newly created invitation links may be delivered at issuance, with
-  no later retrieval.
-  [Route and evidence review](old/2026-12-12-console-review.md).
+- [x] Invitations, account actions, capacity, service health, bounded incidents
+  and audited single-event address disclosure are accepted through `d638c55`.
+- [x] The [19-route review](old/2026-12-12-console-review.md#console-capability-review)
+  and [acceptance evidence](old/2026-12-13-console-acceptance.md#panel-boundaries-and-user-journeys)
+  found no shell, Docker control, SQL console, secret or raw-log browser,
+  mail-body access, token lookup, impersonation or private-library browsing.
+  The fresh invitation link is available only at issuance.
 
 #### Staging security incident rehearsal
 
@@ -335,26 +281,14 @@ This entire section is a **production blocker**.
 
 ### A5 — Console acceptance
 
-- [x] All currently registered admin routes have authorization-matrix coverage.
-  [Evidence](old/2026-12-11-completed-work-evidence.md#completed-83).
+Accepted on 2026-12-13 at `d638c55` with [consolidated evidence](old/2026-12-13-console-acceptance.md).
 
-- [ ] Test CSRF, stolen normal session without WebAuthn, replayed assertion,
-  expired email confirmation, consumed recovery code and direct object-ID
-  manipulation.
-- [ ] Complete keyboard, screen-reader, mobile and browser acceptance without
-  weakening the authentication boundary.
-  The operator confirmed on 2026-12-11 that the discussed keyboard, Windows
-  Narrator, and Windows/mobile passkey checks were performed. The generic
-  cancellation feedback was accepted on 2026-12-09. Do not request repetition
-  of these confirmed checks solely because wider acceptance remains open.
-  Group remaining accessible incident/count and health checks with D5
-  delivery, escalation and recovery. Use separately authorized disposable
-  accounts for regeneration, interrupted reissue and emergency recovery.
-  [Detailed historical observations](old/2026-12-11-admin-console-evidence.md#historical-browser-and-accessibility-evidence)
-  remain separate from the outstanding wider acceptance.
-
-- [ ] Rehearse enrolment, normal use, emergency revocation and audit verification
-  in staging.
+- [x] Registered routes, CSRF, ordinary-session isolation, replay, expiry,
+  consumed codes and direct identifier checks are covered.
+- [x] Representative keyboard, Narrator, desktop and mobile journeys accepted.
+  The product-wide [final acceptance](#11-final-acceptance) remains separate.
+- [x] Staging enrolment, normal use, active-session revocation and audit
+  verification demonstrated the administrative lifecycle.
 
 ## 7. Staging and production infrastructure
 
@@ -646,6 +580,17 @@ implementation task in this section.
 - [ ] Clean old merged branches while preserving branches with unique commits,
   open PRs and `release/local-v1`.
 
+### P5 — Console improvements
+
+These improvements do not block the private beta.
+
+- [ ] Limit repeated SSH role-confirmation emails per target and action.
+  Agreed limits are one minute between sends and a 15-minute pause after
+  five incorrect enrolment codes. Keep revocation independent with only
+  the one-minute resend interval. Test concurrency, restarts and delivery failure.
+- [ ] Exercise simultaneous code-set regeneration and forced interruption
+  immediately before and after activation. Include manual reissue after interruption.
+
 ## 14. Execution order
 
 The following implementation phases order the existing Server gates; they do
@@ -653,34 +598,14 @@ not create a second checklist or renumber the historical product phases 1-8
 and Phase 9G. Completion remains recorded only in sections 4-12. Local work
 and the product extensions in section 13 remain outside the Server beta gate.
 
-Last verified staging revision: `ae78435`; both temporary administrator assignments remain until
-their authorized closeout. A2, A4, A5 and production-readiness gates remain open.
-Automated housekeeping remains an [I3 gate](#i3--immutable-promotion-pipeline).
+### Implementation phases 1–3 — Administrative console
 
-### Implementation phase 1 — Complete the console route matrix
-
-The current 19-route inventory and authorization matrix are complete; see
-[A5](#a5--console-acceptance). New recovery routes must meet the same criterion.
-
-### Implementation phase 2 — Finish strong authentication and recovery
-
-Use the [A2 evidence review](old/2026-12-12-console-review.md) to verify
-remaining host limits, recovery acceptance and D5 rollout. Preserve proven
-issuance and recovery flows. Require separate authorization for host changes,
-exceptional recovery and staging rehearsals.
-
-### Implementation phase 3 — Accept and close the administrative console
-
-Complete [A4](#a4--allowed-console-capabilities)'s prohibited-capability review
-and the remaining A5 keyboard, screen-reader, mobile and browser journeys.
-Rehearse enrolment, normal operation, emergency revocation and audit
-verification in staging using the runbook. The operator deferred immediate
-investigation of the unresolved reactivation `409` observations in section 11;
-do not infer their cause from the later successful attempt. Keep automatic test
-results separate from browser
-and installed-host evidence. Retain both temporary staging assignments until
-the panel rehearsals finish, then perform the explicitly authorized runbook
-closeout. Exit requires the remaining section 6 criteria, not merely green CI.
+[Section 6](#6-system_admin-console) is accepted through staging `d638c55`.
+Keep both temporary staging assignments until the permanent staging
+administrator has verified access and recovery. Each removal requires
+explicit authorization. Staging and production use separate accounts and
+credentials even with the same reserved name. Production creation remains
+subject to [Phase 9G](#12-phase-9g-and-private-beta-opening).
 
 ### Implementation phase 4 — Build the production delivery path
 

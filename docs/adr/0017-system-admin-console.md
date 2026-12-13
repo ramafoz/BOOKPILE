@@ -55,7 +55,14 @@ host-administration service.
 
 ## Consequences
 
-- The console and its complete acceptance suite are production blockers.
+- Console acceptance uses the route matrix, operational rehearsals and
+  representative keyboard, screen-reader and browser journeys. It does not
+  require a physical USB key or Narrator on every screen. Product-wide
+  accessibility checks remain part of final release acceptance.
+- SSH role changes use one timed email attempt per invocation. The operator
+  accepts repeated requests across invocations for the private beta. This
+  leaves potential mailbox noise and quota consumption. Independent email,
+  typed confirmation and audit remain mandatory.
 - The public web origin may carry the console, but possession of a normal
   session or account password alone is insufficient to enter it.
 - Host recovery remains an off-host break-glass procedure protected by provider
