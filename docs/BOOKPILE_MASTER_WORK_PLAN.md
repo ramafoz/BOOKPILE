@@ -19,8 +19,9 @@ neither creates an additional work queue.
 - Every completion change must name a commit or deployed revision and the
   retained evidence. A statement such as "works" without evidence is not a
   closure.
-- A newly discovered release-blocking task must be added here before work on it
-  starts. It must not be tracked only in a PR, ADR, chat or external checklist.
+- New enhancements default to section 13. Adding a release gate requires
+  a concrete risk and explicit operator approval. Known data loss, unauthorized
+  access and serious unmitigated vulnerabilities already block release.
 - Production may open only when every task in sections 4 through 12 is complete
   and the final go/no-go is recorded. Labels inside those sections are
   explanatory only and cannot weaken this rule. Section 13 is explicitly
@@ -303,173 +304,65 @@ Accepted on 2026-12-13 at `d638c55` with [consolidated evidence](old/2026-12-13-
 
 ### I2 — Reproducible production host
 
-- [ ] Apply the checked-in idempotent host bootstrap to the production VPS from
-  a supported clean Ubuntu 24.04 image; no manual undocumented package or
-  configuration step is permitted.
-- [ ] Compare package sources, Docker/Compose versions, users, permissions,
-  firewall, networks, systemd units, log policy, directories and kernel/security
-  update state with staging. Store a machine-readable difference report and
-  resolve every unexplained difference.
-- [ ] Provision production-only DNS/TLS, PostgreSQL, active-object bucket,
-  backup bucket, SMTP credential, Sentry project, Healthchecks checks and
-  application secrets. Prove staging credentials cannot reach them.
-- [ ] Prove Local, CI and test configuration cannot resolve credentials or
-  connect to production data services.
+Use [ADR 0019](adr/0019-server-private-beta-architecture.md) and the
+[acceptance specification](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md)
+for the twelve release requirements below. Approval of the design does not
+constitute implementation or authorization to change a host.
+
+- [ ] 1. Prepare and verify a reproducible, protected production VPS with
+  targeted comparison against staging and restricted access on the final domain.
+- [ ] 2. Verify independent data, credentials and provider permissions,
+  including denial from staging, Local, CI and tests.
 
 ### I3 — Immutable promotion pipeline
 
-- [ ] Make CI build API, web and backup images once per approved commit, scan
-  them, generate an SBOM and publish immutable digest-addressed images to the
-  selected private registry.
-- [ ] Deploy those exact digests to staging and record the accepted release
-  manifest. Production promotion consumes that manifest and never rebuilds.
-- [ ] Implement production preflight, verified backup, explicit forward
-  migration, service rollout, health/deep checks and automatic stop on failure.
-- [ ] Implement configuration-first application rollback to the previous
-  manifest. Database restoration remains a separately authorized disaster-
-  recovery action; schema downgrade is never automatic.
-- [ ] Rehearse a no-schema release, an additive-schema release, failed health
-  rollout and application rollback in both staging and disposable production.
-- [ ] Rehearse and schedule periodic Docker housekeeping before production.
-  Set a local retention target in the range of 10–15 recent BOOKPILE
-  revisions, counting each revision once across API, web and backup images.
-  Always preserve images in use and the image sets required by the current
-  release and its documented rollback, regardless of age. Set age and disk
-  budgets for unused build cache. Preview the staging cleanup, measure disk
-  use before and after, and verify that services are healthy and the rollback
-  images remain available. Schedule the reviewed cleanup with safeguards
-  against overlapping deployments, and keep persistent volumes and backup
-  data outside its scope.
-
-Staging backup verification passed at `e26dfd6`; the retry case has a local
-regression. [Manual cleanup](old/2026-12-12-console-review.md#staging-storage) was verified
-by the operator. Safe automation and its rehearsal remain open.
-[Historical evidence](old/2026-12-11-infrastructure-evidence.md#deployment-and-housekeeping).
+- [ ] 3. Publish scanned private GHCR releases via GitHub Actions and
+  promote exactly the digests accepted in staging.
+- [ ] 4. Rehearse verified updates, compatible rollback and failure handling
+  under the [delivery protocol](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#delivery-rehearsal).
+- [ ] 5. Verify encrypted daily backups, 29-day retention and isolated
+  restoration of production rehearsal data.
+- [ ] 6. Verify two independent encrypted recovery kits and rebuild instructions.
+- [ ] 7. Verify maintenance, monitoring, actionable alerts and guarded
+  weekly Docker housekeeping on both hosts.
+  [Manual staging evidence](old/2026-12-12-console-review.md#staging-storage).
 
 ### I4 — Data separation and portability
 
-- [ ] Prove deployment changes code/images/configuration only: create production
-  data, promote a later staging-approved release and verify every production
-  account, library, book, reading and object checksum remains unchanged.
-- [ ] Export one entirely synthetic library from staging and import it into a
-  distinct synthetic production account using the normal portable-ZIP flow;
-  verify counts, checksums, identity mapping and isolation.
-- [ ] Before opening production, destroy and recreate the production database
-  and object namespace after acceptance testing, apply migrations to an empty
-  database and prove zero accounts, invitations, libraries, books, sessions,
-  jobs and private objects. Staging synthetic data is not copied or deleted.
+For requirements 2 and 4, prove promotion and rollback preserve user data.
+Verify isolated synthetic portable-ZIP transfer. Clear synthetic production
+data only under the separate authorization in requirement 12.
 
 ## 8. Capacity and reliability evidence
 
-This section is a **production blocker**. The private-beta acceptance envelope
-is 50 invited accounts, 10 concurrent active users, 25,000 books and 5,000
-private images.
-
-- [ ] Generate a reproducible synthetic dataset matching the envelope without
-  using personal staging data.
-- [ ] Measure API latency, PostgreSQL connections/locks, worker queue age, CPU,
-  peak resident memory, disk/inodes and object traffic during login, catalogue,
-  map, cover, import and export workloads.
-- [ ] Pass the envelope with zero unexpected `5xx`, zero integrity failures,
-  no pool exhaustion, host memory below 80%, root disk below 70%, p95 ordinary
-  reads below one second and p95 ordinary mutations below two seconds.
-- [ ] Measure backup and restore at the envelope; retain RPO at or below 24
-  hours and RTO at or below four hours.
-- [ ] Configure alert thresholds below measured failure points and prove warning,
-  critical and recovery delivery.
-- [ ] Record monthly provider cost and storage/traffic headroom at the envelope.
+- [ ] 8. Demonstrate responsive, isolated and consistent operation with
+  10 accounts, 4 concurrent users, 5,000 books and 1,000 private images.
+  [Measurements](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#representative-capacity).
 
 ## 9. Security maintenance and dependencies
 
-- [ ] Review every open Dependabot PR against release notes, lockfile changes,
-  compatibility and CI; merge accepted updates through normal review.
-- [ ] Reach zero applicable critical or high GitHub security alerts. Record an
-  owner, rationale and review date for every accepted exception; unresolved
-  exploitable high/critical findings block production.
-- [ ] Generate and retain dependency and container vulnerability reports for
-  the exact production release manifest.
-- [ ] Document monthly dependency review and emergency security-patch procedure.
+- [ ] 9. Review candidate dependencies, images and applicable alerts. Resolve
+  or mitigate serious risks and document scheduled and emergency patching.
 
 ## 10. Policies, legal text and user documentation
 
-This section is a **production blocker**.
-
-- [ ] Publish the 100 MB beta entitlement, what counts toward it, behaviour at
-  the hard limit and the operator-controlled mechanism for future tiers.
-- [ ] Publish backup scope, 29-day operational retention, recovery limitations
-  and the distinction between operational backup and user portable export.
-- [ ] Publish export/portability instructions and test them against the released
-  interface.
-- [ ] Publish account/library deletion, 48-hour recovery and permanent-cleanup
-  behaviour. Name exactly which authenticated role may cancel a pending shared-
-  library deletion and prove the published rule matches direct API tests.
-- [ ] Publish privacy information covering controller/contact, purposes, legal
-  bases, data categories, processors/subprocessors, EU locations, retention,
-  security-event/IP use, international transfers if any and data-subject rights.
-- [ ] Publish terms of use, acceptable-use/abuse rules, support and security
-  contact, copyright/licensing and service limitations.
-- [ ] Implement and record every required consent or acknowledgement with
-  version, timestamp and withdrawal/update handling; do not use bundled consent
-  where it is not legally appropriate.
-- [ ] Review all public text against the implemented behaviour and provider
-  contracts; record the review date and reviewer.
+- [ ] 10. Publish and review the four [public documents](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#public-information-and-release-record)
+  and implement required acknowledgements or consent handling.
 
 ## 11. Final acceptance
 
-- [ ] Run invitation, registration, verification, login/logout, password reset,
-  deletion recovery and session-revocation journeys.
-  Include the private suspension and reactivation notices and the review reply address. The
-  password-reset page gives its usual generic response. A suspended account
-  receives the notice again with a per-account resend cooldown.
-  Staging exercised notices and reactivation on 2026-12-07. The two initial
-  `409` responses remain unexplained; the operator deferred investigating them
-  now. This does not close the overall account-journey acceptance.
-  [Historical evidence](old/2026-12-11-infrastructure-evidence.md#account-journey).
-- [ ] Record and verify the effective invitation, verification, password-reset,
-  normal-session, remembered-session, deletion-recovery and admin-confirmation
-  expiry periods against configuration, UI/email copy and boundary-time tests.
-- [ ] Run a ten-language matrix covering preference change, reload, fresh
-  browser, second device, auth links, email subjects/bodies, dates, numbers,
-  accessibility names and mobile layout. The already accepted implementation
-  remains closed; this is release-candidate regression evidence.
-- [ ] Run import, export, restore, Owner/Viewer and concurrent-user journeys.
-- [ ] Pass current Chrome, Firefox and Safari on desktop and mobile/tablet where
-  available; record exact versions and exceptions.
-- [ ] Pass mobile installation acceptance: install/add BOOKPILE to the home
-  screen from current Android Chrome and iOS Safari, launch it from the icon,
-  authenticate, retain the selected language, navigate catalogue and map, then
-  deploy a newer compatible build and prove the installed entry is not stranded
-  on stale assets. Document that the beta requires connectivity and makes no
-  offline-availability promise.
-- [ ] Pass keyboard-only use, visible focus, semantic labels, contrast and a
-  basic screen-reader journey for authentication, catalogue, map and admin.
-- [ ] Rehearse final production deployment, application rollback, total-host
-  recovery and provider export with synthetic data.
-- [ ] Confirm external monitoring, email reputation and bounce/failure visibility.
+- [ ] 11. Complete [representative acceptance](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#three-operator-sessions)
+  using prior evidence and up to three planned operator sessions. The two
+  early reactivation conflicts remain [deferred](old/2026-12-11-infrastructure-evidence.md#account-journey).
 
 ## 12. Phase 9G and private-beta opening
 
-- [ ] Reconcile every active runbook and ADR with this plan; no active document
-  may claim a conflicting quota, provider, domain, status or release gate.
-- [ ] Verify every task in sections 4 through 12 is complete. No exception may
-  be inferred from the absence of a local **production blocker** label.
-- [ ] Record the exact production release manifest, SBOM, migration revision,
-  provider inventory, costs, unresolved low-risk limitations and rollback
-  references.
-- [ ] Confirm production contains no synthetic users, invitations, libraries,
-  books, sessions, jobs or objects.
-- [ ] Implement, document and rehearse the SSH host-side creation procedure for
-  `ramafoz`, the first production administrator, using synthetic accounts in a
-  disposable environment for rehearsal. The existing `platform-admin` command
-  assigns roles to an existing account; it does not create one. After the
-  authorized production procedure creates the active, verified `ramafoz`
-  account, use the approved offline procedure to assign `SYSTEM_ADMIN` explicitly
-  and enrol the production passkey. Verify the audit record and administrative
-  access before `GO`. The platform role grants no library membership or private
-  library access. Account creation and host changes require explicit production
-  authorization; this plan does not authorize them.
-- [ ] Record an explicit signed go/no-go decision. Only `GO` authorizes creation
-  of the first real invitation.
+- [ ] 12. Complete [controlled opening](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#controlled-opening).
+  Reconcile active documents and release evidence, verify empty production,
+  rehearse SSH creation and separately authorize the reserved `ramafoz`
+  account, role and passkey. Verify access and audit. Confirm every preceding
+  gate in sections 4–12 and record signed GO or NO-GO. Only GO permits the
+  first real invitation.
 
 ## 13. Post-beta work, not release blocking
 
@@ -588,6 +481,18 @@ implementation task in this section.
 - [ ] Exercise simultaneous regeneration and interrupted activation.
 - [ ] Rehearse interrupted registration and confirmation reissue.
 
+### P6 — Operational and acceptance improvements
+
+[Accepted risks and safeguards](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#accepted-limitations-and-safeguards).
+
+- [ ] Expand to 50 accounts, 10 simultaneous users, 25,000 books and
+  5,000 images with detailed stress tests before scaling beyond proven capacity.
+- [ ] Automate exhaustive host comparisons and revisit production failure injection.
+- [ ] Rehearse complete host reconstruction and provider transfer.
+- [ ] Extend manual language, device and installation coverage.
+- [ ] Consider an aggregate monthly maintenance email.
+- [ ] Handle routine low-risk dependency upgrades in regular maintenance.
+
 ## 14. Execution order
 
 The following implementation phases order the existing Server gates; they do
@@ -606,43 +511,19 @@ subject to [Phase 9G](#12-phase-9g-and-private-beta-opening).
 
 ### Implementation phase 4 — Build the production delivery path
 
-Implement [I2-I4](#i2--reproducible-production-host): reproducible host setup,
-independent production services and credentials, immutable scanned images with
-SBOM and release manifest, promotion of the exact accepted staging digests,
-preflight/backup/migration/health checks and application rollback. Include
-guarded Docker housekeeping and its rehearsal. Prove releases preserve
-production data and that portable-ZIP import remains a separate authorized
-user operation. Host changes, deployments, recovery and destructive cleanup
-require explicit operator authorization; this plan grants none. Complete the
-documented synthetic-data cleanup before opening production, not by cloning
-staging or erasing data as a side effect of deployment.
+Complete [I2–I4](#i2--reproducible-production-host) in dependency order.
+Host changes, deployments, recovery and destructive operations require
+explicit authorization.
 
 ### Implementation phase 5 — Produce release-readiness evidence
 
-Complete sections [8](#8-capacity-and-reliability-evidence),
-[9](#9-security-maintenance-and-dependencies) and
-[10](#10-policies-legal-text-and-user-documentation): measure the 50-account,
-10-concurrent-user, 25,000-book and 5,000-image envelope, backup/restore targets,
-alerts and costs; review dependencies and scan the exact release; publish
-behaviour-matched policies, privacy/terms, support and required acknowledgements.
-Dependency maintenance and document preparation can proceed alongside earlier
-phases, but do not substitute for measurements on the release candidate or
-the required policy review. No current alert count or capacity result is
-assumed without evidence.
+Complete sections 8–10 against the release candidate. Preparation of
+documentation and dependency reviews may overlap earlier work.
 
 ### Implementation phase 6 — Final acceptance and private-beta opening
 
-Complete [section 11](#11-final-acceptance)'s end-to-end account, library,
-portability and concurrent-user journeys, effective expiry checks, ten-language
-regression, desktop/mobile browser and accessibility matrix, home-screen
-installation/update checks, monitoring and recovery rehearsals. Then execute
-[Phase 9G](#12-phase-9g-and-private-beta-opening): reconcile documentation,
-verify every section 4-12 gate, record the exact release and rollback evidence,
-prove absence of synthetic production data, rehearse the SSH account-creation
-procedure with synthetic data, create the first production administrator
-`ramafoz` through the separately authorized host procedure, assign the platform
-role and enrol its passkey, and record the explicit signed `GO`/`NO-GO`. Only `GO` permits the first real
-invitation. Post-beta product additions remain in section 13.
+Complete [final acceptance](#11-final-acceptance) and
+[Phase 9G](#12-phase-9g-and-private-beta-opening). Expand gradually after GO.
 
 ## 15. Legacy-roadmap disposition
 

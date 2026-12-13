@@ -54,6 +54,10 @@ precedence over this index if they differ.
 
 ## Detailed rules and procedures
 
+- Server private beta: [architecture and operations](adr/0019-server-private-beta-architecture.md)
+  and [acceptance scope](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md).
+
+
 - Identity and sessions: [ADR 0003](adr/0003-identity-and-session-policy.md).
 - Platform administration: [ADR 0015](adr/0015-platform-administration-boundary.md)
   and [ADR 0017](adr/0017-system-admin-console.md).
