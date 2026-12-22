@@ -695,6 +695,62 @@ def test_physical_response_uses_position_for_individual_support(client: TestClie
 
 
 
+def test_physical_rearrangement_projects_step_before_apply(client: TestClient, session: Session):
+    owner = add_user(session, "step_preview")
+    library = add_library(session, owner)
+    authenticate(client, session, owner)
+    cabinet = create_bookcase(client, library)
+    shelf = create_shelf(client, library, cabinet["id"], 1)
+    row = create_container(client, library, shelf["id"], 1)
+    pile = create_container(client, library, shelf["id"], 1, kind="PILE")
+    for container, title, position, height, thickness in [
+        (row, "Existing", 1, 200, 300),
+        (pile, "Moving", 1, 220, 100),
+        (pile, "Upper", 2, 400, 12),
+        (pile, "Base", 3, 460, 22),
+    ]:
+        session.add(Book(library_id=library.id, title=title, author="Author",
+                         container_id=UUID(container["id"]), position=position,
+                         height_mm=height, thickness_mm=thickness, page_count=300))
+    session.commit()
+    layout = client.get(base(library)).json()["layout"]
+    layout["geometry_mode"] = "PHYSICAL"
+    for item in layout["containers"]:
+        item.update(x=0 if item["container_id"] == row["id"] else 50,
+                    width=50, y=50, height=50, pile_alignment="RIGHT", row_anchor="LEFT")
+    saved = client.put(f"{base(library)}/layout", json=layout, headers=csrf()).json()
+    moving = next(book for book in saved["books"] if book["title"] == "Moving")
+    request = {
+        "book_id": moving["id"], "old_position_mode": "COLLAPSE",
+        "release_shelf_space": False, "completed_operations": [],
+        "steps": [{"container_id": row["id"], "position": 2, "new_position_mode": "SQUEEZE"}],
+    }
+    preview = client.post(f"{base(library)}/rearrangements/preview", json=request).json()
+    assert preview["valid_to_apply"] and not preview["diagnostics"]
+    assert preview["elevations_mm"] == {moving["id"]: 22}
+    assert client.get(base(library)).json()["books"] == saved["books"]
+    applied = client.post(f"{base(library)}/rearrangements/apply",
+                          json={**request, "revision": preview["revision"]}, headers=csrf())
+    assert applied.status_code == 200, applied.text
+    final = client.get(base(library)).json()
+    book = next(book for book in final["books"] if book["id"] == moving["id"])
+    assert (book["container_id"], book["position"], book["elevation_mm"]) == (row["id"], 2, 22)
+    assert final["layout"]["diagnostics"] == []
+    request.update(book_id=book["id"], steps=[
+        {"container_id": row["id"], "position": 1, "new_position_mode": "SQUEEZE"}
+    ])
+    reordered = client.post(f"{base(library)}/rearrangements/preview", json=request).json()
+    existing = next(book for book in final["books"] if book["title"] == "Existing")
+    assert reordered["elevations_mm"] == {existing["id"]: 22}
+    # Changing a short spine need not change its container envelope.
+    session.get(Book, UUID(book["id"])).height_mm = 219
+    session.commit()
+    stale = client.post(f"{base(library)}/rearrangements/apply",
+                        json={**request, "revision": reordered["revision"]}, headers=csrf())
+    assert stale.status_code == 409
+
+
+
 def test_visual_layout_saves_explicit_anchor_support_and_rejects_stale_writes(
     client: TestClient, session: Session
 ) -> None:

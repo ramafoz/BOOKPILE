@@ -245,8 +245,8 @@ export function physicalMapGeometry(data: PhysicalLibrary): {
           layout: containerLayout,
           shelfWorldWidth: shelfRect.width,
           shelfWorldHeight: shelfRect.height,
-          shelfUsableWidthMm: shelf.usable_width_mm,
-          shelfUsableHeightMm: shelf.usable_height_mm,
+          shelfUsableWidthMm: explicitShelvesAvailable ? shelfLayout.width_mm : shelf.usable_width_mm,
+          shelfUsableHeightMm: explicitShelvesAvailable ? shelfLayout.height_mm : shelf.usable_height_mm,
           x: shelfRect.x + shelfRect.width * containerLayout.x / 100,
           y: shelfRect.y + shelfRect.height * containerLayout.y / 100,
           width: shelfRect.width * containerLayout.width / 100,
@@ -256,6 +256,27 @@ export function physicalMapGeometry(data: PhysicalLibrary): {
     });
   });
   return { bookcases, shelves, containers };
+}
+
+// A draft can move the pile away from the row. Never present a saved
+// elevation as current on an edited shelf until the server reprojects it.
+export function previewMapLayout(data: PhysicalLibrary, draft: VisualLayout): PhysicalLibrary {
+  const layout = previewPhysicalShelfLayout(data, draft);
+  if (layout.geometry_mode !== "PHYSICAL" || !data.books.some((book) => book.elevation_mm)) {
+    return { ...data, layout };
+  }
+  const saved = new Map(physicalMapGeometry(data).containers.map((rect) => [rect.containerId, rect]));
+  const current = physicalMapGeometry({ ...data, layout }).containers;
+  const changed = new Set(current.filter((rect) => {
+    const before = saved.get(rect.containerId);
+    return !before || before.shelfWorldWidth !== rect.shelfWorldWidth
+      || before.shelfWorldHeight !== rect.shelfWorldHeight
+      || JSON.stringify(before.layout) !== JSON.stringify(rect.layout);
+  }).map((rect) => rect.shelfId));
+  const affected = new Set(current.filter((rect) => changed.has(rect.shelfId)).map((rect) => rect.containerId));
+  return { ...data, layout, books: data.books.map((book) =>
+    book.elevation_mm && book.container_id && affected.has(book.container_id)
+      ? { ...book, elevation_mm: 0 } : book) };
 }
 
 export function proportionalBookSegments(
@@ -300,8 +321,10 @@ export function proportionalBookSegments(
       : rect.layout.pile_alignment === "CENTER"
         ? rect.x + (rect.width - physicalLength) / 2
         : rect.x + rect.width - physicalLength;
+    const lift = rect.shelfUsableHeightMm
+      ? (book.elevation_mm ?? 0) * rect.shelfWorldHeight / rect.shelfUsableHeightMm : 0;
     const segment = rect.type === "ROW"
-      ? { x: rect.x + offset, y: rect.y + rect.height - physicalLength, width: thickness, height: physicalLength }
+      ? { x: rect.x + offset, y: rect.y + rect.height - physicalLength - lift, width: thickness, height: physicalLength }
       : { x: pileX, y: rect.y + offset, width: physicalLength, height: thickness };
     offset += thickness;
     return { ...segment, book };
@@ -314,6 +337,7 @@ export function proportionalRearrangementSlots(
   gapPositions: number[],
   movingBook: PhysicalBook | null,
   defaults: BookVisualDefaults = catalogueBookVisualDefaults(books),
+  physical = false,
 ): RearrangementSlot[] {
   const byPosition = new Map(
     books
@@ -331,8 +355,14 @@ export function proportionalRearrangementSlots(
   });
   const totalPages = items.reduce((sum, item) => sum + item.pages, 0) || movingPages;
   const span = rect.type === "ROW" ? rect.width : rect.height;
+  // Open gaps use provisional targets until the chain is complete.
+  const measured = physical && !gaps.size
+    ? new Map(proportionalBookSegments(rect, books, defaults, true).map((segment) => [segment.book.id, segment]))
+    : null;
   let offset = 0;
   const slots = items.map((item, index): RearrangementSlot => {
+    const projected = item.book && measured?.get(item.book.id);
+    if (projected) return { ...projected, position: item.position, isEndTarget: false };
     const thickness = index === items.length - 1
       ? span - offset
       : span * item.pages / totalPages;

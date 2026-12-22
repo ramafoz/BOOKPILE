@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PhysicalLibrary } from "./serverApi";
-import { cataloguePageMean, physicalMapGeometry, previewPhysicalShelfLayout, proportionalBookSegments, proportionalRearrangementSlots } from "./serverMapGeometry";
+import { cataloguePageMean, physicalMapGeometry, previewMapLayout, previewPhysicalShelfLayout, proportionalBookSegments, proportionalRearrangementSlots } from "./serverMapGeometry";
 
 const data = {
   library_id: "library",
@@ -29,6 +29,36 @@ describe("Server Library Map geometry", () => {
     expect(geometry.bookcases[0]).toMatchObject({ x: 200, y: -2800, width: 800, height: 1200 });
     expect(geometry.containers[0].width).toBeCloseTo(760);
     expect(geometry.containers[0].height).toBeCloseTo(1140);
+  });
+
+  it("lifts only the supported spine on derived shelves, including move targets", () => {
+    const rect = physicalMapGeometry(data).containers[0];
+    const books = [data.books[0], { ...data.books[1], elevation_mm: 22 }];
+    const base = rect.y + rect.height;
+    const segments = proportionalBookSegments(rect, books, undefined, true);
+    expect(segments[0].y + segments[0].height).toBeCloseTo(base);
+    expect(segments[1].y + segments[1].height).toBeCloseTo(base - 22);
+    const slots = proportionalRearrangementSlots(rect, books, [], books[0], undefined, true);
+    expect(slots[1]).toMatchObject({ ...segments[1], position: 2 });
+    expect(slots[2].isEndTarget).toBe(true);
+    expect(proportionalBookSegments(rect, books)[1].y).toBe(rect.y);
+  });
+
+  it("does not keep a stale lift while editing a container", () => {
+    const layout = { ...data.layout, geometry_mode: "PHYSICAL" as const };
+    const saved = { ...data, layout, books: [{ ...data.books[0], elevation_mm: 22 }] };
+    const draft = { ...layout, containers: [{ ...layout.containers[0], x: 10 }] };
+    expect(previewMapLayout(saved, draft).books[0].elevation_mm).toBe(0);
+    expect(saved.books[0].elevation_mm).toBe(22);
+  });
+
+  it("keeps the short upper book clear of the raised spine", () => {
+    const row = physicalMapGeometry(data).containers[0];
+    const pile = { ...row, type: "PILE" as const, width: 240, height: 40 };
+    const [upper, lower] = proportionalBookSegments(pile, data.books, undefined, true);
+    expect(upper.x - lower.x).toBeCloseTo(40);
+    expect(lower.y - upper.y).toBeCloseTo(10);
+    expect(lower.y + lower.height).toBeCloseTo(pile.y + pile.height);
   });
 
   it("uses strict page proportionality with the catalogue mean fallback", () => {

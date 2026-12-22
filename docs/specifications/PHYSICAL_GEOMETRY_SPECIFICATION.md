@@ -269,8 +269,32 @@ above the row baseline (zero by default). Recompute on projection without
 changing membership, order, the stored row envelope or the support graph.
 For example, 8 mm of contact on an exposed 22 mm bottom book raises only
 the contacting spine by 22 mm. Removing that book recomputes the level.
-The map and rearrangement preview must consume consistent geometry before
-deploying this behaviour together.
+
+The Server map uses projected shelf dimensions for the millimetre scale,
+including shelves with derived dimensions. Draw raised rows after their
+neighbours in the same layer. Their unused rectangular area must allow
+inspection of the supporting book. On these shelves, copies displayed in
+Reading or On loan retain their assigned slots for projection. Editing a
+container or shelf invalidates saved elevations on that shelf until the
+server projects the saved layout again.
+
+Rearrangement preview and Apply use the same physical projection of planned
+positions, including moves within a row. The response includes changed
+container layouts, a sparse `elevations_mm` map keyed by book ID (absence
+means zero) and current `diagnostics`. Use the preview instead of combining
+its elevations with saved ones. A measured destination uses the physical
+projection and its warnings instead of proportional page capacity. MANUAL
+and fully unmeasured destinations retain the previous capacity rules. Open
+gaps retain provisional proportional targets and prevent Apply. Recheck
+the revision including dimensions, page counts, mode and layout before
+committing. No new persisted book field or database migration is required.
+
+Regression example: on an 850 mm shelf, place a 100 mm spine after a
+300 mm spine beside a right-aligned pile with a 460 mm bottom book and
+400 mm upper book. The 10 mm overlap lifts the second spine by the bottom
+book's 22 mm thickness. Preview must leave the saved books untouched.
+Reload after Apply must match preview. Reordering the row transfers the
+lift to its new last spine.
 
 ## 7. Persistence and derived diagnostics
 
