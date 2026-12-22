@@ -239,6 +239,39 @@ two contact points, tilt angle, rotated hitboxes, and collisions. That realistic
 two-contact tilt requires no new persisted measurement but is deliberately
 deferred because it substantially complicates rendering and interaction.
 
+### 6.1 Individual ROW book support after the accordion (Server)
+
+In PHYSICAL mode, resolve ordinary horizontal movement first. For a residual
+ROW/PILE conflict among floor-aligned roots, combine available gaps in shelf
+order if all roots in the movable span are on the floor and their widths
+fit. Roots carrying explicit dependants stay fixed and bound each span.
+Consider individual support only when the floor widths exceed the usable
+width. Restrict it to adjacent ROW and PILE roots on the same shelf, layer
+and floor. Keep explicit support chains, ROW/ROW and PILE/PILE unchanged.
+
+Use physical position order (first PILE book at the top), the projected
+anchors, actual pile alignment and resolved dimensions. Each participating
+container needs at least one explicitly measured axis on a book. Missing
+axes still use the existing estimates. A fully unmeasured container keeps
+its filled envelope, which provides no evidence of an exposed step.
+
+For each overlapping upright spine, intersect its horizontal base with
+the highest horizontal book it encounters. Require at least **8 mm** of
+continuous contact on that surface, independent of the spine's centre or
+percentage supported. A smaller positive overlap obstructs descent to
+lower steps. Keep the pair's warning if any affected spine cannot be
+supported. Resolve at most one pile per row. Preserve ceiling and third
+container warnings. This front projection does not simulate stability,
+depth, tilt or rotation.
+
+The physical library response exposes read-only `books[].elevation_mm`
+above the row baseline (zero by default). Recompute on projection without
+changing membership, order, the stored row envelope or the support graph.
+For example, 8 mm of contact on an exposed 22 mm bottom book raises only
+the contacting spine by 22 mm. Removing that book recomputes the level.
+The map and rearrangement preview must consume consistent geometry before
+deploying this behaviour together.
+
 ## 7. Persistence and derived diagnostics
 
 Existing dimension, hierarchy, layout-revision, row-anchor, placement, and

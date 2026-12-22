@@ -511,6 +511,10 @@ subject to [Phase 9G](#12-phase-9g-and-private-beta-opening).
 
 ### Implementation phase 4 — Build the production delivery path
 
+Server map follow-up (non-blocking): [individual book support](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#61-individual-row-book-support-after-the-accordion-server)
+has a backend projection and response field. Map rendering and rearrangement
+remain pending. Keep both changes together for staging.
+
 Complete [I2–I4](#i2--reproducible-production-host) in dependency order.
 Host changes, deployments, recovery and destructive operations require
 explicit authorization.

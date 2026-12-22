@@ -373,6 +373,7 @@ class RearrangementGapResponse(BaseModel):
 
 class PhysicalBookResponse(BaseModel):
     id: UUID
+    elevation_mm: float = Field(default=0, ge=0)
     title: str
     author: str
     page_count: int | None

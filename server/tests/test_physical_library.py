@@ -659,6 +659,42 @@ def test_rearrangement_preview_is_read_only_and_apply_checks_revision(
     assert event is not None
 
 
+def test_physical_response_uses_position_for_individual_support(client: TestClient, session: Session):
+    owner = add_user(session, "step_owner")
+    library = add_library(session, owner)
+    authenticate(client, session, owner)
+    cabinet = create_bookcase(client, library)
+    shelf = create_shelf(client, library, cabinet["id"], 1)
+    row = create_container(client, library, shelf["id"], 1)
+    pile = create_container(client, library, shelf["id"], 1, kind="PILE")
+    # Reverse alphabetical order within both containers. Width is estimated.
+    for container, title, position, height, thickness in [
+        (row, "Z", 1, 200, 300), (row, "A", 2, 220, 100),
+        (pile, "Y", 1, 400, 12), (pile, "B", 2, 460, 22),
+    ]:
+        session.add(Book(library_id=library.id, title=title, author="Author",
+                         container_id=UUID(container["id"]), position=position,
+                         height_mm=height, thickness_mm=thickness))
+    session.commit()
+    initial = client.get(base(library)).json()
+    assert all(book["elevation_mm"] == 0 for book in initial["books"])
+    layout = initial["layout"]
+    layout["geometry_mode"] = "PHYSICAL"
+    for item in layout["containers"]:
+        item.update(x=0 if item["container_id"] == row["id"] else 50,
+                    width=50, y=50, height=50, pile_alignment="RIGHT", row_anchor="LEFT")
+    response = client.put(f"{base(library)}/layout", json=layout, headers=csrf())
+    assert response.status_code == 200, response.text
+    for data in (response.json(), client.get(base(library)).json()):
+        books = {book["title"]: book for book in data["books"]}
+        assert books["A"]["container_id"] == row["id"]
+        assert books["A"]["position"] == 2
+        assert books["A"]["elevation_mm"] == 22
+        assert books["Z"]["elevation_mm"] == 0
+        assert not data["layout"]["diagnostics"]
+
+
+
 def test_visual_layout_saves_explicit_anchor_support_and_rejects_stale_writes(
     client: TestClient, session: Session
 ) -> None:
