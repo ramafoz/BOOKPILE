@@ -1,3 +1,4 @@
+from dataclasses import replace
 from uuid import uuid4
 
 import pytest
@@ -73,6 +74,105 @@ def test_suspicious_measurements_create_derived_warnings_not_stored_state() -> N
         "OVERSIZED_MEASUREMENT",
         "LARGE_RELATIVE_THICKNESS",
     }
+
+
+def _edge_pair(contact=8, *, upper=410, row_height=240):
+    shelf = uuid4()
+    books = [
+        BookMeasurement(uuid4(), height_mm=200, thickness_mm=30),
+        BookMeasurement(uuid4(), height_mm=row_height, thickness_mm=30),
+        BookMeasurement(uuid4(), height_mm=upper, thickness_mm=15),
+        BookMeasurement(uuid4(), height_mm=440 + contact, thickness_mm=20),
+    ]
+    defaults = catalogue_dimension_defaults(books)
+    resolved = tuple(resolve_book_measurement(book, defaults) for book in books)
+    row = ContainerProjectionInput(
+        uuid4(), shelf, "ROW", "FOREGROUND", 0, 0, 12, 100,
+        "LEFT", None, "RIGHT", 500, 300, resolved[:2],
+    )
+    pile = replace(row, id=uuid4(), kind="PILE", x=12, width=88, books=resolved[2:])
+    return row, pile
+
+
+@pytest.mark.parametrize("contact", [8, 9, 20, 30, 38])
+def test_spines_lift_independently_only_after_accordion(contact):
+    row, pile = _edge_pair(contact, upper=390)
+    projected, warnings = project_containers([pile, row])
+    expected = {row.books[-1].id: 20}
+    if contact == 38:
+        expected[row.books[0].id] = 20
+    assert projected[row.id].elevations_mm == expected
+    assert not warnings
+
+
+def test_free_space_on_both_sides_precedes_support():
+    row, pile = _edge_pair(0)
+    # Neither outer gap alone absorbs the 10 mm overlap.
+    projected, warnings = project_containers([replace(row, x=1), replace(pile, x=11)])
+    assert projected[row.id].x == pytest.approx(0)
+    assert projected[pile.id].x == pytest.approx(12)
+    assert not projected[row.id].elevations_mm
+    assert not warnings
+
+
+@pytest.mark.parametrize("contact,upper", [(7, 410), (16, 444)])
+def test_insufficient_contact_on_highest_surface_keeps_collision(contact, upper):
+    row, pile = _edge_pair(contact, upper=upper)
+    projected, warnings = project_containers([row, pile])
+    assert not projected[row.id].elevations_mm
+    assert [w.code for w in warnings] == ["SAME_LAYER_COLLISION"]
+
+
+def test_elevated_spine_reports_ceiling_overflow_and_drops_after_removal():
+    row, pile = _edge_pair(row_height=290)
+    projected, warnings = project_containers([row, pile])
+    assert projected[row.id].elevations_mm == {row.books[-1].id: 20}
+    assert [w.code for w in warnings] == ["OUTSIDE_SHELF"]
+    projected, warnings = project_containers([row, replace(pile, books=pile.books[:1])])
+    assert not projected[row.id].elevations_mm
+    assert not warnings
+
+
+def test_raised_spine_still_collides_with_a_third_container_above():
+    row, pile = _edge_pair()
+    row = replace(row, layer="BACKGROUND")
+    pile = replace(pile, layer="BACKGROUND")
+    above = replace(row, id=uuid4(), x=7, y=0, width=3, height=18,
+                    books=(), derive_size_from_books=False)
+    projected, warnings = project_containers([row, pile, above])
+    assert projected[row.id].elevations_mm == {row.books[-1].id: 20}
+    assert [w.code for w in warnings] == ["SAME_LAYER_COLLISION"]
+
+
+def test_one_missing_spine_height_uses_catalogue_median():
+    row, pile = _edge_pair()
+    book = BookMeasurement(row.books[-1].id, thickness_mm=30)
+    defaults = catalogue_dimension_defaults([book, BookMeasurement(uuid4(), height_mm=290)])
+    partial = resolve_book_measurement(book, defaults)
+    row = replace(row, books=(row.books[0], partial))
+    projected, warnings = project_containers([row, pile])
+    assert projected[row.id].elevations_mm == {book.id: 20}
+    assert [w.code for w in warnings] == ["OUTSIDE_SHELF"]
+
+
+def test_left_aligned_pile_supports_first_spine_on_right():
+    row, pile = _edge_pair()
+    row = replace(row, x=88)
+    pile = replace(pile, x=0, pile_alignment="LEFT")
+    projected, warnings = project_containers([row, pile])
+    assert projected[row.id].elevations_mm == {row.books[0].id: 20}
+    assert not warnings
+
+
+def test_no_implicit_support_for_unmeasured_envelopes_other_layers_or_same_kind():
+    row, pile = _edge_pair()
+    for other in (replace(pile, derive_size_from_books=False, x=10, width=90),
+                  replace(pile, layer="BACKGROUND"),
+                  replace(pile, shelf_id=uuid4()),
+                  replace(pile, kind="ROW")):
+        projected, _ = project_containers([row, other])
+        assert all(not rect.elevations_mm for rect in projected.values())
+
 
 
 def test_physical_projection_preserves_anchor_and_places_supported_pile() -> None:
