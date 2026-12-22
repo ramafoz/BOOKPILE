@@ -472,6 +472,8 @@ class RearrangementResultResponse(BaseModel):
     geometry_errors: list[str]
     geometry_error_messages: list[RearrangementMessageResponse] = Field(default_factory=list)
     container_layouts: list[VisualContainerLayoutWrite]
+    elevations_mm: dict[UUID, float] = Field(default_factory=dict)
+    diagnostics: list["GeometryDiagnosticResponse"] = Field(default_factory=list)
 
 
 class VisualOutsideAreaWrite(BaseModel):

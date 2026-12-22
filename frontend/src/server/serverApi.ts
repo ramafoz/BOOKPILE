@@ -452,6 +452,7 @@ export interface PhysicalBookcase {
 }
 
 export interface PhysicalBook {
+  elevation_mm?: number;
   id: string;
   title: string;
   author: string;
@@ -594,6 +595,8 @@ export interface RearrangementResult {
   geometry_errors: string[];
   geometry_error_messages: RearrangementMessage[];
   container_layouts: VisualContainerLayout[];
+  elevations_mm?: Record<string, number>;
+  diagnostics?: GeometryDiagnostic[];
 }
 
 export interface RearrangementMessage {
