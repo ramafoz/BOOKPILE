@@ -434,11 +434,9 @@ implementation task in this section.
   (a shelf belongs to the selected bookcase and a container to the selected
   shelf), combine correctly with existing search, sorting and pagination, and
   preserve the existing Owner/Viewer map-visibility boundary.
-- [ ] Add contextual “view in catalogue” links to the map inspection panels
-  that currently show an individual book or the books in a selected container.
-  The destination must open the catalogue with the corresponding physical-
-  location filter applied, without exposing location identifiers from another
-  library or granting map information to catalogue-only Viewers.
+- [x] [Catalogue and map navigation](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#81-catalogue-and-map-navigation-server)
+  supports exact copies and containers in physical order. Staging verification pending.
+- [ ] Synchronize preferred catalogue ordering per account and library across devices.
 - [ ] Add structured subjects with versioned import/export and searchable,
   editable Local/Server projections.
 - [ ] Replace interim free-text genre storage with structured genres through a
@@ -511,9 +509,8 @@ subject to [Phase 9G](#12-phase-9g-and-private-beta-opening).
 
 ### Implementation phase 4 — Build the production delivery path
 
-Server map follow-up (non-blocking): [individual book support](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#61-individual-row-book-support-after-the-accordion-server)
-is implemented in projection, map rendering and rearrangement. Staging
-verification remains pending for both parts together.
+[Individual book support](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#61-individual-row-book-support-after-the-accordion-server)
+accepted on staging at `31e670b`.
 
 Complete [I2–I4](#i2--reproducible-production-host) in dependency order.
 Host changes, deployments, recovery and destructive operations require

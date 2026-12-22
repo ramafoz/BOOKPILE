@@ -40,6 +40,8 @@ def _genre_condition(genres: Sequence[str]) -> object | None:
 def catalogue_filters(
     library_id: UUID,
     *,
+    book_id: UUID | None = None,
+    container_id: UUID | None = None,
     search: str | None = None,
     isbn: str | None = None,
     languages: Sequence[str] = (),
@@ -72,6 +74,10 @@ def catalogue_filters(
     loan_date_to: object | None = None,
 ) -> list[object]:
     filters: list[object] = [Book.library_id == library_id]
+    if book_id is not None:
+        filters.append(Book.id == book_id)
+    if container_id is not None:
+        filters.append(Book.container_id == container_id)
     if search and search.strip():
         pattern = f"%{search.strip()}%"
         contributor_match = exists(

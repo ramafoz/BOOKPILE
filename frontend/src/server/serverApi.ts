@@ -633,6 +633,8 @@ export interface ContainerWrite {
 }
 
 export interface CatalogueQuery {
+  book_id?: string;
+  container_id?: string;
   search?: string;
   isbn?: string;
   language?: string[];

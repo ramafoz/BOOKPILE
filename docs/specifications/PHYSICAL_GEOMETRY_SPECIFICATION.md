@@ -296,6 +296,13 @@ book's 22 mm thickness. Preview must leave the saved books untouched.
 Reload after Apply must match preview. Reordering the row transfers the
 lift to its new last spine.
 
+**Staging acceptance · 31e670b · #230 and #231.** The operator reported a
+successful deployment. The unchanged shelf showed one upright spine resting
+on the exposed bottom book without a collision overlay. The operator verified
+that both the raised copy and the exposed lower book were individually
+selectable and that container inspection still placed the upright copy in
+its original row with the other three books. No rearrangement was required.
+
 ## 7. Persistence and derived diagnostics
 
 Existing dimension, hierarchy, layout-revision, row-anchor, placement, and
@@ -336,6 +343,24 @@ must port Local's squeeze, swap, continue, collapse, leave-gap, preview,
 multi-move chain, and atomic Apply semantics into library-scoped PostgreSQL.
 Provisional geometry is frozen while a chain is being composed, recalculated
 on Apply, and fully rolled back on failure.
+
+### 8.1 Catalogue and map navigation (Server)
+
+Align catalogue locations independently of the available actions. Show
+furniture, shelf and container, then position on separate lines. Preserve
+custody and return information. A placed copy opens its library's full map
+with that copy selected and room for the inspector. A missing placement
+does not create a location link.
+
+The inspector opens a removable catalogue filter. Use `book_id` for one
+exact copy, including duplicate titles, or `container_id` for all assigned
+copies in a row or pile, initially sorted by ascending physical position.
+These UUID filters require current map access. Scope both results and
+counts to the authenticated library before pagination and combine with
+ordinary filters. A foreign identifier gives no matches. Catalogue-only
+Viewers cannot use either map filter. Carry navigation in memory within
+the selected library. Clearing a container filter restores the previous
+catalogue order when available. This does not store account preferences.
 
 ## 9. Server implementation order
 

@@ -32,6 +32,7 @@ import {
   serverApi,
 } from "./serverApi";
 import CatalogueWorkspace from "./CatalogueWorkspace";
+import type { CatalogueOrder, MapFilter } from "./workspacePresentation";
 import PhysicalLibraryWorkspace from "./PhysicalLibraryWorkspace";
 import ServerLibraryMap from "./ServerLibraryMap";
 import StatisticsWorkspace from "./StatisticsWorkspace";
@@ -545,7 +546,18 @@ function AccountHome({ user, onSignedOut }: { user: CurrentUser; onSignedOut: ()
   const [dataBusy, setDataBusy] = useState(false);
   const [pendingMemberChange, setPendingMemberChange] = useState<PendingMemberChange | null>(null);
   const [memberChangePassword, setMemberChangePassword] = useState("");
-  const [workspace, setWorkspace] = useState<"CATALOGUE" | "MAP" | "STATISTICS" | "LAYOUT" | "ACCOUNT">("CATALOGUE");
+  const [workspace, changeWorkspace] = useState<"CATALOGUE" | "MAP" | "STATISTICS" | "LAYOUT" | "ACCOUNT">("CATALOGUE");
+  const [navigation, setNavigation] = useState<{
+    libraryId: string; selectedBook?: string; filter?: MapFilter; order?: CatalogueOrder;
+  }>();
+  const catalogueOrder = useRef<{ libraryId: string; order: CatalogueOrder } | null>(null);
+  const rememberOrder = useCallback((libraryId: string, order: CatalogueOrder) => {
+    catalogueOrder.current = { libraryId, order };
+  }, []);
+  const setWorkspace = useCallback((next: typeof workspace) => {
+    setNavigation(undefined);
+    changeWorkspace(next);
+  }, []);
   const workspaceLocale = locale;
   const copy = authenticatedCopy(workspaceLocale);
   const adminCopy = libraryAdminCopy(workspaceLocale);
@@ -1058,18 +1070,37 @@ function AccountHome({ user, onSignedOut }: { user: CurrentUser; onSignedOut: ()
           <div className="server-library-main">
             {workspace === "ACCOUNT" ? <AccountWorkspace onSignOut={signOut} onLibrariesChanged={reloadLibraries} onAccountDeleted={onSignedOut} /> : selected ? <>
               {workspace === "MAP" && selected.can_view_map
-                ? <ServerLibraryMap key={`${selected.library_id}-${libraryRevision}`} libraryId={selected.library_id} perspective={perspectives.find((item) => item.selected) ?? perspectives[0] ?? null} locale={workspaceLocale} onBack={() => setWorkspace("CATALOGUE")} />
+                ? <ServerLibraryMap key={`${selected.library_id}-${libraryRevision}`} libraryId={selected.library_id} perspective={perspectives.find((item) => item.selected) ?? perspectives[0] ?? null} locale={workspaceLocale}
+                    initialBookId={navigation?.libraryId === selected.library_id ? navigation.selectedBook : undefined}
+                    onBack={() => changeWorkspace("CATALOGUE")}
+                    onCatalogue={(filter) => {
+                      setNavigation({ libraryId: selected.library_id, filter,
+                        order: navigation?.libraryId === selected.library_id ? navigation.order : undefined });
+                      changeWorkspace("CATALOGUE");
+                    }} />
                 : workspace === "STATISTICS" && (perspectives.find((item) => item.selected) ?? perspectives[0])
                   ? <StatisticsWorkspace libraryId={selected.library_id} perspective={(perspectives.find((item) => item.selected) ?? perspectives[0])!} locale={workspaceLocale} />
                 : workspace === "LAYOUT" && selected.role === "OWNER"
                   ? <PhysicalLibraryWorkspace key={`${selected.library_id}-${libraryRevision}`} libraryId={selected.library_id} locale={workspaceLocale} />
-                  : <CatalogueWorkspace key={`${selected.library_id}-${libraryRevision}`} library={selected} memberSummary={memberSummary} signedInUserId={user.user_id} perspectives={perspectives} locale={workspaceLocale} onOpenProfile={setProfileUserId} onSetUpMap={() => setWorkspace("LAYOUT")} />}
+                  : <CatalogueWorkspace key={`${selected.library_id}-${libraryRevision}`} library={selected} memberSummary={memberSummary} signedInUserId={user.user_id} perspectives={perspectives} locale={workspaceLocale} onOpenProfile={setProfileUserId} onSetUpMap={() => setWorkspace("LAYOUT")}
+                      entry={selected.can_view_map && navigation?.libraryId === selected.library_id ? navigation : undefined}
+                      onOrder={rememberOrder}
+                      onMap={(selectedBook) => {
+                        setNavigation({ libraryId: selected.library_id, selectedBook,
+                          order: catalogueOrder.current?.libraryId === selected.library_id ? catalogueOrder.current.order : undefined });
+                        changeWorkspace("MAP");
+                      }} />}
               <section className={`server-dashboard-panel server-floating-control-panel ${controlsPanel === "VIEW" ? "open" : ""}`} style={anchoredPanelStyle(560, "right")}>
                 <button className="server-floating-panel-close" type="button" onClick={() => setControlsPanel(null)} aria-label={copy("closeViewPanel")}>×</button>
                 <h3>{copy("viewPerspective")}</h3>
                 <nav className="server-view-choices" aria-label={copy("libraryView")}>
                   <button type="button" className={workspace === "CATALOGUE" ? "active" : ""} onClick={() => { setWorkspace("CATALOGUE"); setControlsPanel(null); }}><BookOpen size={17} /> {copy("catalogue")}</button>
-                  {selected.can_view_map && <button type="button" className={workspace === "MAP" ? "active" : ""} onClick={() => { setWorkspace("MAP"); setControlsPanel(null); }}><Map size={17} /> {copy("libraryMap")}</button>}
+                  {selected.can_view_map && <button type="button" className={workspace === "MAP" ? "active" : ""} onClick={() => {
+                    setNavigation({ libraryId: selected.library_id,
+                      order: catalogueOrder.current?.libraryId === selected.library_id ? catalogueOrder.current.order : undefined });
+                    changeWorkspace("MAP");
+                    setControlsPanel(null);
+                   }}><Map size={17} /> {copy("libraryMap")}</button>}
                   <button type="button" className={workspace === "STATISTICS" ? "active" : ""} onClick={() => { setWorkspace("STATISTICS"); setControlsPanel(null); }}><BarChart3 size={17} /> {copy("statistics")}</button>
                 </nav>
                 <p>{copy("perspectiveHelp")}</p>

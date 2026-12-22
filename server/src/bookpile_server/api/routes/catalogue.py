@@ -172,6 +172,8 @@ def get_catalogue(
     reading_service: ReadingServiceDependency,
     context: CurrentAuthDependency,
     search: str | None = Query(default=None, max_length=200),
+    book_id: UUID | None = None,
+    container_id: UUID | None = None,
     isbn: str | None = Query(default=None, max_length=40),
     language: list[str] = Query(default=[]),
     original_language: list[str] = Query(default=[]),
@@ -229,6 +231,8 @@ def get_catalogue(
         access = access_service.require_catalogue(
             library_id=library_id, user_id=context.user_id
         )
+        if (book_id is not None or container_id is not None) and not access.can_view_map:
+            raise HTTPException(status_code=404, detail="Library not found")
         if loaned_to and not access.is_owner:
             raise HTTPException(
                 status_code=403,
@@ -254,6 +258,8 @@ def get_catalogue(
             )
         page = service.list_books(
             library_id,
+            book_id=book_id,
+            container_id=container_id,
             search=search,
             isbn=isbn,
             languages=language,
