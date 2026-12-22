@@ -105,6 +105,20 @@ def test_spines_lift_independently_only_after_accordion(contact):
     assert not warnings
 
 
+def test_accordion_preserves_explicit_support_chain():
+    row, pile = _edge_pair(0)
+    row = replace(row, x=3, shelf_width_mm=100)
+    top = replace(pile.books[0], height=replace(pile.books[0].height, mm=10))
+    pile = replace(pile, x=10, width=10, books=(top,), shelf_width_mm=100)
+    fixed = replace(row, id=uuid4(), x=21, width=28, height=60, y=40, derive_size_from_books=False)
+    child = replace(pile, id=uuid4(), x=21, width=4, height=15, derive_size_from_books=False,
+                    support_container_id=fixed.id)
+    projected, _ = project_containers([row, pile, fixed, child])
+    assert projected[pile.id].x + projected[pile.id].width <= 21
+    assert projected[fixed.id].x == projected[child.id].x == 21
+    assert projected[child.id].y + projected[child.id].height == projected[fixed.id].y
+
+
 def test_free_space_on_both_sides_precedes_support():
     row, pile = _edge_pair(0)
     # Neither outer gap alone absorbs the 10 mm overlap.

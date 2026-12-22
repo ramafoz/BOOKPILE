@@ -243,7 +243,8 @@ deferred because it substantially complicates rendering and interaction.
 
 In PHYSICAL mode, resolve ordinary horizontal movement first. For a residual
 ROW/PILE conflict among floor-aligned roots, combine available gaps in shelf
-order if all roots in the layer are on the floor and their widths fit.
+order if all roots in the movable span are on the floor and their widths
+fit. Roots carrying explicit dependants stay fixed and bound each span.
 Consider individual support only when the floor widths exceed the usable
 width. Restrict it to adjacent ROW and PILE roots on the same shelf, layer
 and floor. Keep explicit support chains, ROW/ROW and PILE/PILE unchanged.

@@ -140,9 +140,25 @@ def _individual_support(
     return elevations
 
 
+def _movable_spans(
+    ordered: list[ContainerProjectionInput], projected: dict[UUID, ProjectedContainer],
+    referenced: set[UUID],
+) -> Iterable[tuple[list[ContainerProjectionInput], float, float]]:
+    # Explicit dependants keep their own horizontal anchors. Their roots
+    # therefore partition the shelf into independent movable spans.
+    start, left_limit = 0, 0.0
+    for index, item in enumerate(ordered):
+        if item.id in referenced:
+            root = projected[item.id]
+            yield ordered[start:index], left_limit, root.x
+            start = index + 1
+            left_limit = root.x + root.width
+    yield ordered[start:], left_limit, 100.0
+
+
 def _finish_accordion(
     group: list[ContainerProjectionInput], projected: dict[UUID, ProjectedContainer],
-    referenced: set[UUID],
+    left_limit: float, right_limit: float,
 ) -> set[frozenset[UUID]]:
     """Try combined free space before allowing individual support."""
     floor = [item for item in group if abs(
@@ -152,21 +168,21 @@ def _finish_accordion(
         (a, b) for a, b in zip(floor, floor[1:])
         if a.kind != b.kind
         and projected[a.id].x + projected[a.id].width > projected[b.id].x + 0.1
-        and all(item.id not in referenced and item.books and item.derive_size_from_books
+        and all(item.books and item.derive_size_from_books
                 for item in (a, b))
     ]
     if not pairs:
         return set()
-    if sum(projected[item.id].width for item in floor) <= 100 + 1e-9:
+    if sum(projected[item.id].width for item in floor) <= right_limit - left_limit + 1e-9:
         # A neighbour can be against the wall while several smaller gaps
         # elsewhere still suffice. Preserve order and move only as needed.
         if len(floor) == len(group):
-            edge = 0.0
+            edge = left_limit
             for item in floor:
                 rect = projected[item.id]
                 rect.x = max(edge, rect.x)
                 edge = rect.x + rect.width
-            edge = 100.0
+            edge = right_limit
             for item in reversed(floor):
                 rect = projected[item.id]
                 rect.x = min(rect.x, edge - rect.width)
@@ -229,8 +245,7 @@ def project_containers(
             height,
         )
 
-    # Roots can accordion within their own shelf/layer. Dependants are placed
-    # against their support afterwards and therefore travel with it.
+    # Explicit supports are fixed because dependants preserve their own x.
     roots = [item for item in items if item.support_container_id is None]
     groups: dict[tuple[UUID, str], list[ContainerProjectionInput]] = {}
     for item in roots:
@@ -239,6 +254,8 @@ def project_containers(
     supported_pairs: set[frozenset[UUID]] = set()
     for group in groups.values():
         ordered = sorted(group, key=lambda item: (projected[item.id].x, str(item.id)))
+        spans = list(_movable_spans(ordered, projected, referenced))
+        limits = {item.id: (start, end) for span, start, end in spans for item in span}
         for _ in range(len(ordered) * 2):
             changed = False
             for left_item, right_item in zip(ordered, ordered[1:]):
@@ -248,15 +265,16 @@ def project_containers(
                 overlap = left.x + left.width - right.x
                 if vertical <= 0.1 or overlap <= 0.1:
                     continue
-                if right.x + right.width + overlap <= 100.0:
+                if right_item.id in limits and right.x + right.width + overlap <= limits[right_item.id][1]:
                     right.x += overlap
                     changed = True
-                elif left.x - overlap >= 0.0:
+                elif left_item.id in limits and left.x - overlap >= limits[left_item.id][0]:
                     left.x -= overlap
                     changed = True
             if not changed:
                 break
-        supported_pairs.update(_finish_accordion(ordered, projected, referenced))
+        for span, start, end in spans:
+            supported_pairs.update(_finish_accordion(span, projected, start, end))
 
     unresolved = set(projected)
     while unresolved:
