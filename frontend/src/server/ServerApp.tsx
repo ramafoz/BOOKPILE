@@ -1085,6 +1085,8 @@ function AccountHome({ user, onSignedOut }: { user: CurrentUser; onSignedOut: ()
                   : <CatalogueWorkspace key={`${selected.library_id}-${libraryRevision}`} library={selected} memberSummary={memberSummary} signedInUserId={user.user_id} perspectives={perspectives} locale={workspaceLocale} onOpenProfile={setProfileUserId} onSetUpMap={() => setWorkspace("LAYOUT")}
                       entry={selected.can_view_map && navigation?.libraryId === selected.library_id ? navigation : undefined}
                       onOrder={rememberOrder}
+                      onFilterCleared={() => setNavigation((current) =>
+                        current?.filter ? { ...current, filter: undefined } : current)}
                       onMap={(selectedBook) => {
                         setNavigation({ libraryId: selected.library_id, selectedBook,
                           order: catalogueOrder.current?.libraryId === selected.library_id ? catalogueOrder.current.order : undefined });

@@ -527,7 +527,7 @@ function BookEditor({ libraryId, initial, initialCover, roles, options, physical
   </section></div>;
 }
 
-export default function CatalogueWorkspace({ library, memberSummary, signedInUserId, perspectives, locale, onOpenProfile, onSetUpMap, entry, onMap, onOrder }: {
+export default function CatalogueWorkspace({ library, memberSummary, signedInUserId, perspectives, locale, onOpenProfile, onSetUpMap, entry, onMap, onOrder, onFilterCleared }: {
   library: LibrarySummary;
   memberSummary: LibraryMemberSummary[];
   signedInUserId: string;
@@ -538,6 +538,7 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
   entry?: { filter?: MapFilter; order?: CatalogueOrder };
   onMap: (bookId: string) => void;
   onOrder: (libraryId: string, order: CatalogueOrder) => void;
+  onFilterCleared: () => void;
 }) {
   const copy = useMemo(() => catalogueCopy(locale), [locale]);
   const enumLabels: Record<string, string> = {
@@ -633,7 +634,13 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
   }, [library.library_id, onOrder, query.container_id, query.sort_by, query.sort_order]);
 
   useEffect(() => {
-    const initial = { limit: PAGE_SIZE, offset: 0, ...catalogueFromMap(entry?.filter, entry?.order) };
+    // The map seeds useState once. Refreshes follow the current scope,
+    // never a navigation filter that the reader already dismissed.
+    const current = queryRef.current;
+    const initial: CatalogueQuery = {
+      limit: PAGE_SIZE, offset: 0, sort_by: current.sort_by, sort_order: current.sort_order,
+      ...(library.can_view_map ? { book_id: current.book_id, container_id: current.container_id } : {}),
+    };
     queryRef.current = initial;
     setQuery(initial); setDraftQuery(initial); setDetails(null); setEditing(null); setReadingAction(null); setReadingManager(null); setLoanManager(null);
     void load(initial);
@@ -644,7 +651,7 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
     else setPhysical(null);
     void serverApi.catalogueOptions(library.library_id).then(setOptions).catch((caught) => setError(message(caught, copy("serverUnavailable"))));
     return () => { active = false; };
-  }, [library.library_id, library.can_view_map, load, copy, entry]);
+  }, [library.library_id, library.can_view_map, load, copy]);
 
   useEffect(() => {
     const value = draftQuery.search ?? "";
@@ -821,6 +828,7 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
   const scopeLabel = query.book_id ? placedBooks.get(query.book_id)?.title
     : query.container_id ? locations.get(query.container_id)?.label : null;
   function clearMapFilter() {
+    onFilterCleared();
     const next = { ...query, book_id: undefined, container_id: undefined, offset: 0,
       ...(query.container_id ? catalogueFromMap(undefined, entry?.order) : {}) };
     queryRef.current = next;
@@ -864,7 +872,7 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
       <label>{copy("loanDate")}<select value={draftQuery.loan_date_field ?? "LOANED"} onChange={(e) => setDraftQuery({ ...draftQuery, loan_date_field: e.target.value as CatalogueQuery["loan_date_field"] })}><option value="LOANED">{copy("loaned")}</option><option value="EXPECTED">{copy("expectedReturn")}</option><option value="RETURNED">{copy("returned")}</option></select></label>
       <label>{copy("loanDateFrom")}<input type="date" value={draftQuery.loan_date_from ?? ""} onChange={(e) => setDraftQuery({ ...draftQuery, loan_date_from: e.target.value || undefined })} /></label><label>{copy("loanDateTo")}<input type="date" value={draftQuery.loan_date_to ?? ""} onChange={(e) => setDraftQuery({ ...draftQuery, loan_date_to: e.target.value || undefined })} /></label>
       <label>{copy("sortBy")}<select value={draftQuery.sort_by ?? "title"} onChange={(e) => setDraftQuery({ ...draftQuery, sort_by: e.target.value })}>{[["title", copy("title")], ["author", copy("author")], ["physical", copy("physicalLocation")], ["created_at", copy("dateAdded")], ["updated_at", copy("lastUpdated")], ["page_count", copy("pages")], ["publisher", copy("publisher")], ["current_ed_year", copy("editionYear")], ["original_publication_year", copy("originalYear")], ["acquisition_date", copy("acquisitionDate")], ["loaned_date", copy("loanedDate")], ["expected_return_date", copy("expectedReturn")], ["returned_date", copy("returned")]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>{copy("direction")}<select value={draftQuery.sort_order ?? "asc"} onChange={(e) => setDraftQuery({ ...draftQuery, sort_order: e.target.value as "asc" | "desc" })}><option value="asc">{copy("ascending")}</option><option value="desc">{copy("descending")}</option></select></label>
-      <div className="server-advanced-actions"><button type="button" onClick={() => { const clear = { limit: PAGE_SIZE, offset: 0, ...catalogueFromMap(undefined, entry?.order) }; queryRef.current = clear; setDraftQuery(clear); setQuery(clear); void load(clear); }}>{copy("clear")}</button><button className="confirm" type="submit">{copy("applyFilters")}</button></div>
+      <div className="server-advanced-actions"><button type="button" onClick={() => { onFilterCleared(); const clear = { limit: PAGE_SIZE, offset: 0, ...catalogueFromMap(undefined, entry?.order) }; queryRef.current = clear; setDraftQuery(clear); setQuery(clear); void load(clear); }}>{copy("clear")}</button><button className="confirm" type="submit">{copy("applyFilters")}</button></div>
     </form>}
     {(query.book_id || query.container_id) && library.can_view_map &&
       <button type="button" className="server-map-filter" onClick={clearMapFilter}>
