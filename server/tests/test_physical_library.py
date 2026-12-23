@@ -414,6 +414,50 @@ def test_physical_dimension_validation_returns_422_and_rolls_back(
     assert len(shelf_creations) == 1
 
 
+def test_catalogue_map_filters_are_exact_scoped_and_paginated(client: TestClient, session: Session):
+    owner = add_user(session, "map_link_owner")
+    viewer = add_user(session, "map_link_viewer")
+    library = add_library(session, owner, viewer)
+    other = add_library(session, owner)
+    authenticate(client, session, owner)
+    cabinet = create_bookcase(client, library)
+    shelf = create_shelf(client, library, cabinet["id"], 1)
+    pile = create_container(client, library, shelf["id"], 1, kind="PILE")
+    other_case = create_bookcase(client, other)
+    other_shelf = create_shelf(client, other, other_case["id"], 1)
+    row = create_container(client, other, other_shelf["id"], 1)
+    copies = [
+        Book(library_id=library.id, title="Ocean", author="Writer",
+             container_id=UUID(pile["id"]), position=position)
+        for position in (2, 1)
+    ]
+    foreign = Book(library_id=other.id, title="Ocean", author="Writer",
+                   container_id=UUID(row["id"]), position=1)
+    session.add_all([*copies, foreign, Book(library_id=library.id, title="Ocean", author="Writer")])
+    session.commit()
+    url = f"/api/v1/libraries/{library.id}/catalogue"
+    for actor in (owner, viewer):
+        authenticate(client, session, actor)
+        exact = client.get(url, params={"book_id": str(copies[0].id)}).json()
+        assert exact["total"] == 1 and exact["books"][0]["id"] == str(copies[0].id)
+        params = {"container_id": pile["id"], "sort_by": "physical", "limit": 1, "search": "Ocean"}
+        for offset, book in enumerate(reversed(copies)):
+            page = client.get(url, params={**params, "offset": offset}).json()
+            assert page["total"] == 2 and page["books"][0]["id"] == str(book.id)
+        assert client.get(url, params={**params, "search": "Missing"}).json()["total"] == 0
+        for scope in ({"book_id": str(foreign.id)}, {"container_id": row["id"]}):
+            assert client.get(url, params=scope).json()["total"] == 0
+    membership = session.scalar(select(LibraryMembership).where(
+        LibraryMembership.library_id == library.id, LibraryMembership.user_id == viewer.id,
+    ))
+    membership.viewer_scope = "CATALOG_ONLY"
+    session.commit()
+    assert client.get(url).status_code == 200
+    for scope in ({"book_id": str(copies[0].id)}, {"container_id": pile["id"]}):
+        assert client.get(url, params=scope).status_code == 404
+
+
+
 def test_map_scope_is_enforced_and_viewers_cannot_write(
     client: TestClient, session: Session
 ) -> None:
