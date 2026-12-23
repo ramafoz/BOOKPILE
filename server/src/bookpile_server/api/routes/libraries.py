@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Response, status
 from ...models import LibraryMembership
 from ...schemas import (
     AcceptLibraryInvitationRequest,
+    CatalogueOrderRequest,
     ChangeLibraryMemberRequest,
     CreateLibraryInvitationRequest,
     CreateLibraryRequest,
@@ -44,6 +45,8 @@ router = APIRouter(tags=["libraries"])
 
 def library_summary(membership: LibraryMembership) -> LibrarySummaryResponse:
     return LibrarySummaryResponse(
+        catalogue_sort_by=membership.catalogue_sort_by,
+        catalogue_sort_order=membership.catalogue_sort_order,
         library_id=membership.library_id,
         name=membership.library.name,
         slug=membership.library.slug,
@@ -384,6 +387,24 @@ def list_reading_perspectives(
     except LibraryNotFoundError as exc:
         raise translate_library_error(exc) from exc
     return perspective_responses(actor, owners)
+
+
+@router.put("/libraries/{library_id}/catalogue-order", status_code=204)
+def set_catalogue_order(
+    library_id: UUID,
+    payload: CatalogueOrderRequest,
+    service: LibraryServiceDependency,
+    context: CurrentAuthDependency,
+    _csrf: CsrfDependency,
+) -> Response:
+    try:
+        service.set_catalogue_order(
+            library_id=library_id, actor_user_id=context.user_id,
+            sort_by=payload.sort_by, sort_order=payload.sort_order,
+        )
+    except LibraryNotFoundError as exc:
+        raise translate_library_error(exc) from exc
+    return Response(status_code=204)
 
 
 @router.put(

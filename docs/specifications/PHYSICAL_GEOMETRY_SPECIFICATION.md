@@ -360,7 +360,7 @@ counts to the authenticated library before pagination and combine with
 ordinary filters. A foreign identifier gives no matches. Catalogue-only
 Viewers cannot use either map filter. Carry navigation in memory within
 the selected library. Clearing a container filter restores the previous
-catalogue order when available. This does not store account preferences.
+catalogue order. Map navigation itself never writes account preferences.
 
 **Staging acceptance · 2026-12-23 · f86c948 · #232.** The operator confirmed
 all five checks on the deployed Server build:
@@ -376,6 +376,28 @@ all five checks on the deployed Server build:
 
 This verifies the in-memory round trip. Reloading the page, signing in again
 and synchronizing the preferred order across devices were outside this test.
+
+### 8.2 Catalogue order preferences (Server)
+
+Migration `0036_catalogue_order` adds `catalogue_sort_by` and
+`catalogue_sort_order` to `library_memberships`. Existing and new memberships
+default to title ascending. The previous application can ignore these columns.
+Dropping them would discard saved preferences.
+
+Library summaries return the signed-in member's order. Owners and Viewers
+can PUT `/api/v1/libraries/{library_id}/catalogue-order` with exactly
+`sort_by` (an ordinary catalogue sort key) and `sort_order` (asc or desc).
+Require CSRF and member mutation limits. Return 204 on success. A reading
+perspective never changes whose preference is saved.
+
+Save explicit quick or applied advanced order changes. Exclude random
+suggestions, searches, filters, pagination and temporary container ordering.
+Explicit physical sorting outside a container is a normal preference.
+Another device reads the saved value when loading library summaries.
+
+On staging, choose author descending, reload and verify on another device.
+Check that clearing a pile restores that order and a second membership keeps
+its independent choice.
 
 ## 9. Server implementation order
 

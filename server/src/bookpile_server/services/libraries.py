@@ -544,6 +544,19 @@ class LibraryService:
             self._repository.commit()
         return actor_membership, owners
 
+    def set_catalogue_order(
+        self, *, library_id: UUID, actor_user_id: UUID, sort_by: str, sort_order: str
+    ) -> None:
+        self._access.require_catalogue(library_id=library_id, user_id=actor_user_id)
+        member = self._repository.find_membership(
+            library_id=library_id, user_id=actor_user_id
+        )
+        if member is None:
+            raise LibraryNotFoundError
+        member.catalogue_sort_by = sort_by
+        member.catalogue_sort_order = sort_order
+        self._repository.commit()
+
     def select_reading_perspective(
         self, *, library_id: UUID, actor_user_id: UUID, selected_user_id: UUID
     ) -> LibraryMembership:

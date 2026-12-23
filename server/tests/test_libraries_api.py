@@ -155,6 +155,46 @@ def test_expired_library_cleanup_removes_data_and_private_objects(
         storage.read("covers/expired.webp")
 
 
+def test_catalogue_order_is_private_to_each_membership(
+    client: TestClient, session: Session
+) -> None:
+    owner = add_user(session, "sort_owner")
+    viewer = add_user(session, "sort_viewer")
+    authenticate(client, session, owner)
+    libraries = "/api/v1/libraries"
+    first, second = [
+        client.post(libraries, json={"name": name}, headers=csrf_headers()).json()
+        for name in ("First", "Second")
+    ]
+    endpoint = f"{libraries}/{first['library_id']}/catalogue-order"
+    order = {"sort_by": "author", "sort_order": "desc"}
+    assert client.put(endpoint, json=order).status_code == 403
+    assert client.put(endpoint, json=order, headers=csrf_headers()).status_code == 204
+    for bad in ({"sort_by": "random"}, {"sort_order": "x"}, {"user_id": str(viewer.id)}):
+        assert client.put(endpoint, json=order | bad, headers=csrf_headers()).status_code == 422
+    invitation = client.post(
+        f"{libraries}/{first['library_id']}/invitations",
+        json={"role": "VIEWER", "viewer_scope": "CATALOG_ONLY"},
+        headers=csrf_headers(),
+    ).json()
+    authenticate(client, session, viewer)
+    assert client.put(endpoint, json=order, headers=csrf_headers()).status_code == 404
+    accepted = client.post(
+        "/api/v1/library-invitations/accept",
+        json={"invitation_token": invitation["invitation_token"]},
+        headers=csrf_headers(),
+    ).json()
+    assert accepted["catalogue_sort_by"] == "title"
+    viewer_order = {"sort_by": "physical", "sort_order": "asc"}
+    assert client.put(endpoint, json=viewer_order, headers=csrf_headers()).status_code == 204
+    assert client.get(libraries).json()[0]["catalogue_sort_by"] == "physical"
+    authenticate(client, session, owner)
+    assert {
+        row["library_id"]: (row["catalogue_sort_by"], row["catalogue_sort_order"])
+        for row in client.get(libraries).json()
+    } == {first["library_id"]: ("author", "desc"), second["library_id"]: ("title", "asc")}
+
+
 def test_create_list_invite_and_accept_viewer_membership(
     client: TestClient, session: Session
 ) -> None:

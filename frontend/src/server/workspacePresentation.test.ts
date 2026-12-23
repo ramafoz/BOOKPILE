@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cataloguePrivacyLabel,
   catalogueFromMap,
+  changedCatalogueOrder,
   catalogueTitle,
   hasActiveCatalogueFilters,
   withDynamicSearch,
@@ -14,6 +15,19 @@ const self = [{ user_id: "self", username: "ramafoz1", selected: true, writable:
 const other = [{ user_id: "owner", username: "ramafoz", selected: true, writable: false }];
 
 describe("compact Server workspace presentation", () => {
+  it("only saves explicit ordinary sort changes and strips search and scope", () => {
+    const order = { sort_by: "author", sort_order: "desc" as const };
+    const pile = catalogueFromMap({ kind: "CONTAINER", id: "pile" }, order);
+    expect(changedCatalogueOrder(order, pile)).toBeNull();
+    expect(changedCatalogueOrder(pile, { ...pile, ...order })).toBeNull();
+    expect(changedCatalogueOrder(order, { ...order, search: "Ocean" })).toBeNull();
+    expect(changedCatalogueOrder(order, { sort_by: "random" })).toBeNull();
+    expect(changedCatalogueOrder({ ...order, sort_order: "asc" },
+      { ...order, search: "Ocean", book_id: "one", offset: 50 })).toEqual(order);
+    expect(changedCatalogueOrder(order, { sort_by: "physical" }))
+      .toEqual({ sort_by: "physical", sort_order: "asc" });
+  });
+
   it("uses physical position for a container without changing the prior order", () => {
     const order = { sort_by: "author", sort_order: "desc" as const };
     const scope = catalogueFromMap({ kind: "CONTAINER", id: "pile" }, order);
