@@ -122,10 +122,15 @@ staging disconnect while the server still showed an established TCP socket
 for the authenticated session. The reset logged before authentication
 belonged to a different connection. The cause remains unknown.
 
-The travel laptop's staging alias now uses `ServerAliveInterval 30` and
-`ServerAliveCountMax 3`, verified locally with `ssh -G bookpile-staging`.
-Keep TCP keepalives enabled. Consider the same client settings on other
-operator devices. For each host, evaluate `ClientAliveInterval 30` and
+The travel laptop's staging alias includes a shared client configuration
+on the operator's portable volume containing only `ServerAliveInterval 30`
+and `ServerAliveCountMax 3`. Local `ssh -G bookpile-staging` verification
+confirmed the effective settings without a connection. Each additional
+device needs its own alias, identity and trusted host verification. Include
+the protected file inside that alias only after verifying the mounted
+volume and file contents. Keep TCP keepalives enabled.
+
+For each host, evaluate `ClientAliveInterval 30` and
 `ClientAliveCountMax 3` during reproducible provisioning. Check effective
 settings before proposing any change. An unresponsive peer would normally
 be detected in about 90 seconds. A responsive idle shell can stay open.
