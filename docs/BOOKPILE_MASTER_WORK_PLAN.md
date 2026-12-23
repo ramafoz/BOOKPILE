@@ -313,7 +313,9 @@ constitute implementation or authorization to change a host.
   targeted comparison against staging and restricted access on the final domain.
   [Staging inventory and restart](server/SERVER_PRODUCTION_RUNBOOK.md#staging-inventory-and-restart-2026-12-23)
   recorded. Verify post-boot job results and security updates on 2026-12-24.
-  Reproducible setup remains pending.
+  [Host foundation](server/SERVER_PRODUCTION_RUNBOOK.md#one-time-host-preparation)
+  implemented for simulation. Live provisioning, scheduled services and
+  host protection still require separate work and verification.
 - [ ] 2. Verify independent data, credentials and provider permissions,
   including denial from staging, Local, CI and tests.
 

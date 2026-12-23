@@ -48,7 +48,7 @@ command output or credentials. Production requires separate authorization.
 
 | Area | Provisioning source and comparison boundary |
 |---|---|
-| Base | `provision-ubuntu-host.sh` expects Ubuntu 24.04 and an existing operator. It installs Git, curl, certificates, GnuPG, unattended upgrades and the Docker stack, enables Docker and unattended upgrades and grants Docker group access. Verify host Python, SSH and the operator separately. |
+| Base | `provision-ubuntu-host.sh` requires Ubuntu 24.04, system Python and an existing trusted operator. See [host preparation](#one-time-host-preparation) for planning and first-install behavior. Verify SSH separately. |
 | Application | Compose supplies PostgreSQL, API, mail worker, Caddy/web and the separate administration profile. Check running services and published bindings. Migration, maintenance, backup, verifier and role provisioning are jobs. They need no permanent running container. Python application dependencies, PostgreSQL backup clients and the frontend build belong in images. |
 | Host integration | Compare operator-owned private files, root-installed helpers, monitoring files, audit runtime directory and tmpfiles rule, console socket, console health directory, journal policy file and UID 10001 Caddy logs against the [operations runbook](SERVER_OPERATIONS_AND_SECURITY.md). Separate edge installers handle Fail2ban and nftables. |
 | Scheduling | Compare all nine timer templates under `server/deploy/systemd` with effective loaded timers, calendar, persistence, service target, checkout and direct Compose environment arguments where applicable. Templates mix checkout paths and environment names. Review differences before reusing them. |
@@ -125,21 +125,75 @@ inventory revisions distinct when recording the result.
 
 ## One-time host preparation
 
-Install Git and a current Docker Engine with its Compose plugin. On the accepted
-Ubuntu 24.04 host, the reviewed idempotent installer adds Docker's official apt
-repository and grants the invoking administrator access to the Docker socket:
+Use one reviewed installer for both environments. Before any real use, inspect
+the VPS independently, confirm the SSH destination and provider recovery
+access, and obtain explicit authorization for that host and operation.
+Use a trusted, verified copy of the approved revision including the Python
+helper, tmpfiles policy and tracked example files. Keep it separate from an
+empty destination on first install. Never run privileged code from an
+untrusted or shared writable checkout. The installer does not fetch the
+repository or install Ubuntu. It requires Noble, system Python 3, sudo,
+a working package database and a trusted existing Linux login with a
+standard home. The Linux operator is independent of application accounts.
+
+The following staging examples use the current trusted login. Run each
+step separately. Use the explicit target `production` only on a separately
+authorized production host. Omitting the mode selects inspection. Inspection
+and planning perform local read-only checks without updating APT or
+contacting providers. A blocking difference stops the scan at the first
+discrepancy. Resolve it separately before repeating.
 
 ```bash
-sudo bash server/deploy/provision-ubuntu-host.sh
+sudo bash server/deploy/provision-ubuntu-host.sh --target staging --operator "$(id -un)" --inspect
 ```
 
-Reconnect after it completes so the new group membership takes effect. The
-Docker group is root-equivalent and is limited to the trusted host operator.
-Then check out the exact approved revision and create the private configuration:
+```bash
+sudo bash server/deploy/provision-ubuntu-host.sh --target staging --operator "$(id -un)" --plan
+```
+
+| Resource | First-install behavior |
+|---|---|
+| Identity | Create root-only `/etc/bookpile/host-environment` (0600) after confirming the independently verified hostname and typing `PROVISION STAGING` or `PROVISION PRODUCTION`. A conflicting marker or opposite checkout blocks the plan. |
+| Checkout | Preserve staging at the operator's `~/b`. Use `/opt/bookpile` for production. Create missing directories as the operator (0750). Existing checkout and home must be owned by the operator without group or other write access. |
+| Private settings | Create root-only `/etc/bookpile` and `templates` (0700), with target-specific and shared example files (0600). Existing live settings remain untouched. Generate no credentials. |
+| Host integration | Prepare Caddy logs and audit runtime directories as 10001:10001 (0700), the audit tmpfiles rule and root-owned console health directory. Socket activation, timer installation, SSH changes, firewall and alert configuration are separate. |
+| Packages | Install missing certificates, curl, Git, GnuPG and unattended upgrades. For a fresh Docker installation add the official Ubuntu key and signed APT source, Engine, CLI, containerd, Buildx and Compose. Enable newly installed services. Grant root-equivalent Docker access only to the explicitly selected trusted operator on fresh installation. |
+
+Review the listed actions before authorized application. On an existing
+host, partial or conflicting Docker packages, inactive required services,
+missing Docker access or unsafe permissions require independent review.
+Do not grant extra privileges or overwrite files merely to pass inspection.
+The plan lists requested packages. Exact dependencies depend on repository
+state during application. Package installation can start services. The
+installer simulates APT transactions before installing and rejects planned
+removals and upgrades of installed packages.
 
 ```bash
-cp server/.env.production.example server/.env.production
-chmod 600 server/.env.production
+sudo bash server/deploy/provision-ubuntu-host.sh --target staging --operator "$(id -un)" --apply
+```
+
+Application rechecks the plan after interactive confirmation. Existing
+matching resources are kept. Installation is not atomic. After interruption,
+inspect again and review any partial state before separately authorizing
+correction. Never remove a marker to bypass a mismatch. After a successful
+change the installer rechecks the foundation and Docker commands. Reconnect
+for new group membership and run the [inventory](#targeted-host-inventory).
+An empty host will still lack application services and secrets.
+
+Keep monitoring and encrypted daily backups in both environments with
+independent credentials and checks. Reserve the external availability
+monitor for production as specified in [ADR 0019](../adr/0019-server-private-beta-architecture.md).
+
+### Separate application configuration
+
+Only after separate approval, check out the approved revision and create
+private configuration from reviewed examples. The commands below assume
+a fresh production checkout with no live configuration. Never overwrite
+existing files. Use a private umask before creating files.
+
+```bash
+umask 077
+cp -n server/.env.production.example server/.env.production
 ```
 
 Replace every example value. Separately copy `.env.backup.example` to
@@ -154,9 +208,9 @@ ignored by Git and must also be protected and backed up as a secret.
 For Phase 9F use the staging pair instead:
 
 ```bash
-cp server/.env.staging.example server/.env.staging
-cp server/.env.staging.backup.example server/.env.staging.backup
-chmod 600 server/.env.staging server/.env.staging.backup
+umask 077
+cp -n server/.env.staging.example server/.env.staging
+cp -n server/.env.staging.backup.example server/.env.staging.backup
 ```
 
 The staging file selects both paths for Compose. In every command below replace
