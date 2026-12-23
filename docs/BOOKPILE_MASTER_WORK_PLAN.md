@@ -476,6 +476,7 @@ implementation task in this section.
 [Decision, safeguards and residual risks](adr/0017-console-acceptance-scope.md).
 
 - [ ] Limit repeated SSH role-confirmation emails.
+- [ ] Evaluate [SSH keepalives (I2) and deployment continuity (I3)](server/SERVER_PRODUCTION_RUNBOOK.md#optional-ssh-continuity-improvements) without adding launch gates.
 - [ ] Exercise simultaneous regeneration and interrupted activation.
 - [ ] Rehearse interrupted registration and confirmation reissue.
 
