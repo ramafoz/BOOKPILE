@@ -112,6 +112,40 @@ one-shot migration dependency again.
 The API remains unready until PostgreSQL and the configured private-object
 adapter both answer. Caddy waits for API readiness.
 
+### Optional SSH continuity improvements
+
+These are non-blocking proposals. Neither authorizes a host change or
+adds a private-beta release requirement.
+
+**I2 — Detect lost connections.** On 2026-12-23 the operator reported a
+staging disconnect while the server still showed an established TCP socket
+for the authenticated session. The reset logged before authentication
+belonged to a different connection. The cause remains unknown.
+
+The travel laptop's staging alias includes a shared client configuration
+on the operator's portable volume containing only `ServerAliveInterval 30`
+and `ServerAliveCountMax 3`. Local `ssh -G bookpile-staging` verification
+confirmed the effective settings without a connection. Each additional
+device needs its own alias, identity and trusted host verification. Include
+the protected file inside that alias only after verifying the mounted
+volume and file contents. Keep TCP keepalives enabled.
+
+For each host, evaluate `ClientAliveInterval 30` and
+`ClientAliveCountMax 3` during reproducible provisioning. Check effective
+settings before proposing any change. An unresponsive peer would normally
+be detected in about 90 seconds. A responsive idle shell can stay open.
+Client probes alone cannot retire a stale session at the server after
+the client disappears.
+
+**I3 — Survive a terminal disconnect.** Keepalives cannot guarantee that
+the current foreground deployment survives loss of SSH. Evaluate running
+the confirmed operation independently of the terminal, with a way to
+reconnect and inspect sanitized progress and final status by revision.
+Preserve interactive `DEPLOY` confirmation, single-deployment locking,
+verified backup, health checks and existing recovery authorization rules.
+If a connection drops, establish the operation's status before retrying.
+Disconnection alone does not justify a rollback or data restoration.
+
 ### Guarded staging deployment
 
 After the automation has itself reached `main` on the staging host, subsequent

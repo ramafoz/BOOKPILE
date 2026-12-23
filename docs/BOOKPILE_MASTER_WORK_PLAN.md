@@ -483,6 +483,7 @@ implementation task in this section.
 
 [Accepted risks and safeguards](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#accepted-limitations-and-safeguards).
 
+- [ ] Evaluate [SSH keepalives (I2) and deployment continuity (I3)](server/SERVER_PRODUCTION_RUNBOOK.md#optional-ssh-continuity-improvements) without adding launch gates.
 - [ ] Expand to 50 accounts, 10 simultaneous users, 25,000 books and
   5,000 images with detailed stress tests before scaling beyond proven capacity.
 - [ ] Automate exhaustive host comparisons and revisit production failure injection.
