@@ -395,9 +395,16 @@ suggestions, searches, filters, pagination and temporary container ordering.
 Explicit physical sorting outside a container is a normal preference.
 Another device reads the saved value when loading library summaries.
 
-On staging, choose author descending, reload and verify on another device.
-Check that clearing a pile restores that order and a second membership keeps
-its independent choice.
+**Staging acceptance · 2026-12-23 · 7d58c36 · #235.** The operator confirmed
+all four checks after deployment:
+
+1. Descending author order survived a page reload.
+2. Signing out and back in restored the saved order.
+3. Clearing a pile filter after map navigation restored descending author order.
+4. A second browser or device loaded the same preference.
+
+Separate membership isolation is covered by the automated API test
+`test_catalogue_order_is_private_to_each_membership`.
 
 ## 9. Server implementation order
 
