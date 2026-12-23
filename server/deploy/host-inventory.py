@@ -23,6 +23,7 @@ TIMERS = {
     "admin-audit-verifier": ("*-*-* *:09/15:00 UTC", 35),
     "admin-audit-retention": ("*-*-* 03:37:00 UTC", 26 * 60),
 }
+MONITORS = ("backup", "maintenance", "operations", "deep-check", "capacity")
 PRIVILEGED = {
     "SSH": ("/usr/sbin/sshd", "-T"),
     "jails": ("/usr/bin/fail2ban-client", "status"),
@@ -104,15 +105,43 @@ def last_run(job, minutes):
     return "OK" if job.get("ExecMainStatus") == "0" and 0 <= elapsed <= minutes * 60 else "REVIEW"
 
 
+def next_slot(calendar, base):
+    raw = query("/usr/bin/systemd-analyze", "calendar", "--iterations=1",
+                f"--base-time=@{base}", calendar)
+    match = re.search(r"Next elapse:\s*([^\n]+)", raw or "")
+    return match[1].strip() if match and match[1].strip() != "never" else None
+
+
+def awaiting_first_run(timer, job, calendar):
+    # Missing history after a due time is inconclusive, even if systemd
+    # unloaded the job and reset its result to the default success.
+    if (job.get("LoadState") != "loaded" or job.get("ActiveState") != "inactive"
+            or job.get("Result") != "success" or job.get("ExecMainStatus") != "0"
+            or job.get("ExecMainExitTimestampMonotonic") != "0"
+            or timer.get("LastTriggerUSecMonotonic") != "0"):
+        return False
+    now = time.time()
+    boot = int(now - time.clock_gettime(time.CLOCK_BOOTTIME))
+    first = next_slot(calendar, boot)
+    return bool(first and first == next_slot(calendar, int(now)))
+
+
 def jobs(target):
     for key, (calendar, minutes) in TIMERS.items():
         name = "bookpile-" + key
-        timer = properties(name + ".timer", "UnitFileState,TimersCalendar,Persistent,Unit")
-        yield key + " timer", unit_state(timer)
-        yield key + " schedule", schedule(timer, name, calendar)
+        timer = properties(name + ".timer",
+                           "UnitFileState,TimersCalendar,Persistent,Unit,LastTriggerUSecMonotonic")
+        state = unit_state(timer)
+        timing = schedule(timer, name, calendar)
+        yield key + " timer", state
+        yield key + " schedule", timing
         job = properties(name + ".service",
                          "Result,ExecMainStatus,ExecMainExitTimestampMonotonic,WorkingDirectory,ExecStart")
-        yield key + " recent success", last_run(job, minutes)
+        recent = last_run(job, minutes)
+        if (recent == "UNKNOWN" and state == timing == "OK"
+                and awaiting_first_run(timer, job, calendar)):
+            recent = "PENDING"
+        yield key + " recent success", recent
         if key not in ("admin-audit-verifier", "host-capacity-check"):
             directory = job.get("WorkingDirectory")
             yield key + " checkout", verdict(directory, directory == str(ROOT))
@@ -128,7 +157,22 @@ def verdict(raw, ok):
     return "OK" if ok else "REVIEW"
 
 
-def files(target):
+def monitoring(privileged):
+    for key in MONITORS:
+        path = Path("/etc/bookpile") / ("healthchecks-" + key + ".curl")
+        state = metadata(path, stat.S_ISREG, 0o600, 0, 0)
+        if privileged and state == "UNKNOWN":
+            # GNU stat defaults to lstat. %f includes the file type and special bits.
+            raw = query("/usr/bin/sudo", "-n", "--", "/usr/bin/stat",
+                        "--format=%f:%u:%g", "--", path.as_posix())
+            if re.fullmatch(r"[a-fA-F0-9]+:\d+:\d+", raw or ""):
+                mode, uid, gid = raw.split(":")
+                ok = int(mode, 16) == (stat.S_IFREG | 0o600) and uid == gid == "0"
+                state = verdict(raw, ok)
+        yield key + " monitoring configuration", state
+
+
+def files(target, privileged):
     for suffix in (target, target + ".runtime", target + ".backup" if target == "staging"
                    else "backup", "admin-audit", "admin-audit-verifier",
                    "admin-audit-retention", "database-roles"):
@@ -152,9 +196,28 @@ def files(target):
                    "libexec/bookpile/bookpile-console-evidence.py"):
         yield helper.split("/")[-1], metadata(Path("/usr/local") / helper, stat.S_ISREG,
                                               0o755, 0, 0)
-    for key in ("backup", "maintenance", "operations", "deep-check", "capacity"):
-        yield key + " monitoring configuration", metadata(
-            Path("/etc/bookpile") / ("healthchecks-" + key + ".curl"), stat.S_ISREG, 0o600, 0)
+    yield from monitoring(privileged)
+
+
+def system_checks():
+    failed = query("/usr/bin/systemctl", "list-units", "--failed", "--plain",
+                   "--no-legend", "--no-pager", "bookpile-*")
+    if failed is None:
+        yield "failed BOOKPILE units", "UNKNOWN"
+    else:
+        count = len(failed.splitlines())
+        yield f"failed BOOKPILE units ({count})", verdict(failed, count == 0)
+    for name in ("apt-daily", "apt-daily-upgrade"):
+        unit = name + ".timer"
+        info = properties(unit, "UnitFileState,Unit,NextElapseUSecRealtime")
+        state = unit_state(info)
+        if state == "OK":
+            due = info.get("NextElapseUSecRealtime")
+            if not due or not info.get("Unit"):
+                state = "UNKNOWN"
+            elif info["Unit"] != name + ".service" or due in ("0", "n/a", "infinity"):
+                state = "REVIEW"
+        yield unit, state
 
 
 def packages():
@@ -173,6 +236,7 @@ def packages():
     for unit in ("docker.service", "unattended-upgrades.service", "fail2ban.service",
                  "bookpile-console-evidence.socket"):
         yield unit, unit_state(properties(unit, "UnitFileState"))
+    yield from system_checks()
     try:
         Path("/run/reboot-required").lstat()
     except FileNotFoundError:
@@ -241,22 +305,23 @@ def report(groups):
         for label, state in checks:
             print(f"  {state:8} {label}")
             counts[state] += 1
-    print("\n" + "  ".join(f"{key}={counts[key]}" for key in ("OK", "REVIEW", "MISSING", "UNKNOWN")))
+    states = ("OK", "REVIEW", "MISSING", "UNKNOWN", "PENDING")
+    print("\n" + "  ".join(f"{key}={counts[key]}" for key in states))
     if counts["MISSING"] or counts["REVIEW"]:
         return 1
-    return 2 if counts["UNKNOWN"] else 0
+    return 2 if counts["UNKNOWN"] or counts["PENDING"] else 0
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=("staging", "production"), required=True)
-    parser.add_argument("--sudo", action="store_true", help="use cached sudo for three fixed queries")
+    parser.add_argument("--sudo", action="store_true", help="use cached sudo for fixed read-only queries")
     args = parser.parse_args()
     if sys.platform != "linux" or os.getuid() == 0:
         print("Run as the non-root Linux deployment operator.")
         return 3
     return report([
-        ("Host", packages()), ("Files and permissions", files(args.target)),
+        ("Host", packages()), ("Files and permissions", files(args.target, args.sudo)),
         ("Containers", containers()), ("Scheduled jobs", jobs(args.target)),
         ("Host protection", security(args.sudo)),
     ])

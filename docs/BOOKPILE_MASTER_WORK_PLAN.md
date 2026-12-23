@@ -311,8 +311,9 @@ constitute implementation or authorization to change a host.
 
 - [ ] 1. Prepare and verify a reproducible, protected production VPS with
   targeted comparison against staging and restricted access on the final domain.
-  [Read-only inventory](server/SERVER_PRODUCTION_RUNBOOK.md#targeted-host-inventory)
-  prepared. Staging observations and reproducible setup remain pending.
+  [Staging inventory and restart](server/SERVER_PRODUCTION_RUNBOOK.md#staging-inventory-and-restart-2026-12-23)
+  recorded. Verify post-boot job results and security updates on 2026-12-24.
+  Reproducible setup remains pending.
 - [ ] 2. Verify independent data, credentials and provider permissions,
   including denial from staging, Local, CI and tests.
 
