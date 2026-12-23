@@ -37,7 +37,10 @@ Confirm the SSH destination independently. On staging, from the checkout root:
 For the optional privileged pass, first authenticate with `sudo -v` in the
 same terminal, then repeat with `--sudo`. Keep Python unprivileged. The
 only elevated queries use non-interactive sudo for sshd -T, Fail2ban
-status and nft list tables. Normal sudo authentication and audit records
+status, nft list tables and, when unprivileged metadata is unavailable,
+GNU stat on five fixed Healthchecks files (backup, maintenance, operations,
+deep-check and capacity). Check regular files without following the final
+symlink, owner and group root, mode 0600. Normal sudo authentication and audit records
 may result. Do not grant passwordless access. No privileged Docker fallback,
 provider calls, job execution, secret file reads or configuration writes.
 Share only the inventory summary and fixed check rows. Never paste raw
@@ -49,24 +52,76 @@ command output or credentials. Production requires separate authorization.
 | Application | Compose supplies PostgreSQL, API, mail worker, Caddy/web and the separate administration profile. Check running services and published bindings. Migration, maintenance, backup, verifier and role provisioning are jobs. They need no permanent running container. Python application dependencies, PostgreSQL backup clients and the frontend build belong in images. |
 | Host integration | Compare operator-owned private files, root-installed helpers, monitoring files, audit runtime directory and tmpfiles rule, console socket, console health directory, journal policy file and UID 10001 Caddy logs against the [operations runbook](SERVER_OPERATIONS_AND_SECURITY.md). Separate edge installers handle Fail2ban and nftables. |
 | Scheduling | Compare all nine timer templates under `server/deploy/systemd` with effective loaded timers, calendar, persistence, service target, checkout and direct Compose environment arguments where applicable. Templates mix checkout paths and environment names. Review differences before reusing them. |
+| Host services | Count failed `bookpile-*` units, including individual socket service instances, without printing identifiers. For both APT timers check enabled and active state, matching service and a scheduled next run. This does not establish package selection or installation. |
 
 Use `OK` for the named check only. Package versions are abbreviated numeric
 upstream versions, not patch attestations. `MISSING` means an expected path,
 unit or running container was not found. `UNKNOWN` covers missing permission,
 query failures or unavailable execution history. `REVIEW` flags a mismatch
-or failed/stale job. Exit codes are 0 for all OK, 1 for review or missing
-items, 2 for unknowns alone and 3 for unsupported or incomplete execution.
+or failed/stale job. `PENDING` means a matching active timer has yet to reach
+its first scheduled slot since boot, with no current-boot trigger or result.
+Exit codes are 0 for all OK, 1 for review or missing items, 2 for unknown
+or pending checks without other findings and 3 for unsupported or incomplete execution.
 Do not automatically repair differences. Record environment, approved
 revision, date and redacted exceptions separately from template expectations.
 
 Recent success uses the last available main-process exit on this boot
 (35 minutes for quarter-hour jobs, 130 minutes for hourly, 26 hours for
 daily). These are diagnostic allowances. A restart can clear history.
+For an inactive job with zero exit timestamp, compare systemd's first
+calendar slot after boot with the next slot now. If the first slot has
+passed and no result is available, retain `UNKNOWN`, including during
+randomized delay. Never run a job merely to clear an inventory status.
 Service results cannot verify backup contents or external delivery.
 Review SSH Match overrides, external firewall and reachability, actual
 enforcement, effective retention, provider isolation, image digests and
 restore evidence separately. A listed jail mode describes observed
 configuration only. No package census or comparison of secret values.
+
+### Staging inventory and restart 2026-12-23
+
+Operator evidence from inventory revision `339b7bf` (#238), with the
+application still serving `55ae7bd`. The checkout advanced independently.
+These counts use the original 99 checks, before adding APT and failed units.
+
+| Observation | OK | Review | Missing | Unknown |
+|---|---:|---:|---:|---:|
+| Before restart, unprivileged | 84 | 1 | 0 | 14 |
+| Before restart, privileged | 93 | 1 | 0 | 5 |
+| After restart, privileged | 87 | 0 | 0 | 12 |
+
+Before restart, separate privileged metadata checks confirmed all five
+Healthchecks files were regular, root:root, 0600. The remaining review
+was Ubuntu's restart request. All nine timers had recent successes.
+The daily backup service exited successfully at 02:24 UTC. Five failed
+console evidence instances dated 2026-12-12 were followed by four
+successful completions and no further failures in the queried journal
+after 20:35 UTC that day. Their cause remains undetermined.
+
+After the authorized restart, Ubuntu 24.04 booted kernel 6.8.0-155-generic
+instead of 6.8.0-151-generic. SSH reconnected, no restart was requested
+and systemd listed zero failed units. The five permanent containers
+returned automatically. Database and API were healthy. The migration
+container remained exited successfully. Public HTTPS liveness and readiness
+reported the deployed revision, including ready database and private objects.
+Audit directory and console socket metadata matched. SSH checks passed,
+four Fail2ban jails reported enforce mode and the BOOKPILE nftables table
+was present. This does not demonstrate external firewall behavior.
+
+All nine timers remained enabled, active and on schedule. Backup status
+and operations checks had recent success. The other seven lacked a recent
+result at observation time (backup, deep check, maintenance, capacity,
+defensive metrics, audit verifier and audit retention). The other five
+unknowns were the protected monitoring files verified before restart only.
+
+The unattended upgrade dry run selected liberror-perl, libheif1 and
+libheif-plugin-aomdec/aomenc. Both APT timers listed next runs, with
+apt-daily-upgrade scheduled around 06:57 UTC on 2026-12-24. This was
+selection evidence only. For follow-up compare installed versions against
+the selected liberror-perl 0.17029-2ubuntu0.1 and libheif packages
+1.17.6-1ubuntu4.12 or later, check the automatic job outcome and repeat
+the privileged inventory after scheduled runs. Keep deployment and
+inventory revisions distinct when recording the result.
 
 ## One-time host preparation
 

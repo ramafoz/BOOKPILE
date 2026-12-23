@@ -27,6 +27,9 @@ def test_systemd_normalizes_all_checked_in_calendars():
     for expression, _ in inv.TIMERS.values():
         result = inv.query("/usr/bin/systemd-analyze", "calendar", "--iterations=1", expression)
         assert result and "Normalized form:" in result
+        first = inv.next_slot(expression, 1767225601)
+        assert first and first == inv.next_slot(expression, 1767225602)
+        assert first != inv.next_slot(expression, 1767398401)
 
 
 def test_wrong_checkout_and_environment_are_detected_without_disclosure(monkeypatch, capsys):
@@ -125,6 +128,99 @@ def test_no_diagnostics_or_dynamic_labels_escape(monkeypatch, capsys):
     assert "UNKNOWN" in result.out and marker not in result.out and not result.err
 
 
-@pytest.mark.parametrize("state,code", [("OK", 0), ("UNKNOWN", 2), ("MISSING", 1), ("REVIEW", 1)])
+@pytest.mark.parametrize("state,code", [
+    ("OK", 0), ("UNKNOWN", 2), ("PENDING", 2), ("MISSING", 1), ("REVIEW", 1),
+])
 def test_exit_status(state, code):
     assert inv.report([("Host", [("check", state)])]) == code
+
+
+def test_monitoring_only_escalates_fixed_metadata_queries(monkeypatch, capsys):
+    calls = []
+    responses = iter(["8180:0:0", "81a4:0:0", "a180:0:0", "8180:0:7", "PRIVATE_SENTINEL"])
+
+    def query(*args):
+        calls.append(args)
+        return next(responses)
+
+    monkeypatch.setattr(inv, "query", query)
+    monkeypatch.setattr(inv, "metadata", lambda *args: "UNKNOWN")
+    assert set(dict(inv.monitoring(False)).values()) == {"UNKNOWN"}
+    assert not calls
+    checks = list(inv.monitoring(True))
+    assert [state for _, state in checks] == ["OK", "REVIEW", "REVIEW", "REVIEW", "UNKNOWN"]
+    assert calls == [
+        ("/usr/bin/sudo", "-n", "--", "/usr/bin/stat", "--format=%f:%u:%g", "--",
+         "/etc/bookpile/healthchecks-" + key + ".curl")
+        for key in ("backup", "maintenance", "operations", "deep-check", "capacity")
+    ]
+    inv.report([("Files", checks)])
+    assert "PRIVATE_SENTINEL" not in capsys.readouterr().out
+    monkeypatch.setattr(inv, "metadata", lambda *args: "OK")
+    assert set(dict(inv.monitoring(True)).values()) == {"OK"}
+
+
+def test_failed_instances_are_counted_without_identifiers(monkeypatch, capsys):
+    def query(*args):
+        assert args[-1] == "bookpile-*" and "--failed" in args
+        return "bookpile-console-evidence@PRIVATE.service loaded failed\nbookpile-backup.service failed"
+
+    monkeypatch.setattr(inv, "query", query)
+    monkeypatch.setattr(inv, "properties", lambda *args: {})
+    assert inv.report([("Host", inv.system_checks())]) == 1
+    output = capsys.readouterr().out
+    assert "failed BOOKPILE units (2)" in output and "PRIVATE" not in output
+    monkeypatch.setattr(inv, "query", lambda *args: None)
+    assert next(inv.system_checks())[1] == "UNKNOWN"
+
+
+def test_apt_timers_need_matching_service_and_next_run(monkeypatch):
+    settings = dict(LoadState="loaded", ActiveState="active", UnitFileState="enabled",
+                    NextElapseUSecRealtime="Thu 2026-12-24 06:57:00 UTC")
+    monkeypatch.setattr(inv, "query", lambda *args: "")
+    monkeypatch.setattr(inv, "properties", lambda unit, fields:
+                        {"Unit": unit.replace(".timer", ".service"), **settings})
+    assert list(dict(inv.system_checks()).values()) == ["OK", "OK", "OK"]
+    for changes, expected in [
+        ({"UnitFileState": "disabled"}, "REVIEW"), ({"Unit": "other.service"}, "REVIEW"),
+        ({"NextElapseUSecRealtime": "n/a"}, "REVIEW"), ({"NextElapseUSecRealtime": ""}, "UNKNOWN"),
+        ({"LoadState": "not-found"}, "MISSING"),
+    ]:
+        with monkeypatch.context() as patch:
+            for key, value in changes.items():
+                patch.setitem(settings, key, value)
+            assert list(dict(inv.system_checks()).values())[1:] == [expected, expected]
+
+
+def test_pending_requires_a_healthy_timer_before_first_slot(monkeypatch):
+    timer = dict(LoadState="loaded", ActiveState="active", UnitFileState="enabled",
+                 LastTriggerUSecMonotonic="0")
+    job = dict(LoadState="loaded", ActiveState="inactive", Result="success",
+               ExecMainStatus="0", ExecMainExitTimestampMonotonic="0")
+    monkeypatch.setattr(inv, "properties", lambda unit, _: timer if unit.endswith(".timer") else job)
+    monkeypatch.setattr(inv, "schedule", lambda *args: "OK")
+    monkeypatch.setattr(inv.time, "time", lambda: 2000)
+    monkeypatch.setattr(inv.time, "CLOCK_BOOTTIME", 7, raising=False)
+    monkeypatch.setattr(inv.time, "clock_gettime", lambda _: 100, raising=False)
+    slots = {1900: "tomorrow", 2000: "tomorrow"}
+    monkeypatch.setattr(inv, "next_slot", lambda calendar, base: slots[base])
+
+    def recent():
+        return dict(inv.jobs("staging"))["backup recent success"]
+
+    assert recent() == "PENDING"
+    slots[1900] = "earlier"
+    assert recent() == "UNKNOWN"
+    slots[1900] = slots[2000] = None
+    assert recent() == "UNKNOWN"
+    slots[1900] = slots[2000] = "tomorrow"
+    for target, key, value, expected in [
+        (timer, "LastTriggerUSecMonotonic", "900", "UNKNOWN"),
+        (timer, "UnitFileState", "disabled", "UNKNOWN"),
+        (job, "Result", "exit-code", "REVIEW"),
+        (job, "LoadState", "not-found", "MISSING"),
+        (job, "ActiveState", "activating", "UNKNOWN"),
+    ]:
+        with monkeypatch.context() as patch:
+            patch.setitem(target, key, value)
+            assert recent() == expected
