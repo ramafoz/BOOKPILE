@@ -435,7 +435,7 @@ implementation task in this section.
   shelf), combine correctly with existing search, sorting and pagination, and
   preserve the existing Owner/Viewer map-visibility boundary.
 - [x] [Catalogue and map navigation](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#81-catalogue-and-map-navigation-server)
-  supports exact copies and containers in physical order. Staging verification pending.
+  accepted on staging at `f86c948` for exact copies and containers in physical order.
 - [ ] Synchronize preferred catalogue ordering per account and library across devices.
 - [ ] Add structured subjects with versioned import/export and searchable,
   editable Local/Server projections.

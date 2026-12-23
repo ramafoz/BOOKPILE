@@ -362,6 +362,21 @@ Viewers cannot use either map filter. Carry navigation in memory within
 the selected library. Clearing a container filter restores the previous
 catalogue order when available. This does not store account preferences.
 
+**Staging acceptance · 2026-12-23 · f86c948 · #232.** The operator confirmed
+all five checks on the deployed Server build:
+
+1. Locations aligned across rows with different actions and long furniture names.
+2. A location opened the fitted library map with the correct copy selected
+   and its inspector visible.
+3. Returning from a book showed only that copy. Clearing the filter restored
+   the full catalogue.
+4. Returning from a pile showed its assigned copies in physical order.
+   Clearing the filter restored the previous author ordering.
+5. A dismissed filter stayed cleared after the language or perspective check.
+
+This verifies the in-memory round trip. Reloading the page, signing in again
+and synchronizing the preferred order across devices were outside this test.
+
 ## 9. Server implementation order
 
 1. Restore location presentation in catalogue rows and per-book placement;
