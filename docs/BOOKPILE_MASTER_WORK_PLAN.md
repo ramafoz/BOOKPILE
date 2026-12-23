@@ -492,6 +492,8 @@ implementation task in this section.
 - [ ] Extend manual language, device and installation coverage.
 - [ ] Consider an aggregate monthly maintenance email.
 - [ ] Handle routine low-risk dependency upgrades in regular maintenance.
+  [Dependency review](server/SERVER_OPERATIONS_AND_SECURITY.md#dependency-review-2026-12-23)
+  records #229 staging acceptance and the separate Pillow assessment.
 
 ## 14. Execution order
 
