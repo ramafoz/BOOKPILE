@@ -1,5 +1,32 @@
 # BOOKPILE Server operations and security boundary
 
+## Dependency review 2026-12-23
+
+**Staging acceptance at `55ae7bd` (#229).** The operator confirmed a
+successful deployment and normal display of the catalogue and library map.
+The Dependabot change updated only `frontend/package-lock.json`. These
+visual checks provide no evidence about Python image processing.
+
+**Pillow assessment at the same revision.** Three Dependabot entries refer
+to [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9).
+Server and Local pin Pillow 13.0.0. Local development includes the Local
+requirements. The advisory lists this version as affected and reports no
+patched release at review time. The [upstream fix](https://github.com/python-pillow/Pillow/pull/10641)
+has merged. Affected integer arithmetic in `ImageMath` can terminate the
+processing application.
+
+Static inspection found no calls to the affected operations in tracked
+Python code. Server cover processing in `cover_images.py` checks JPEG, PNG,
+WebP or HEIF before orientation, resizing and conversion. Both Server ZIP
+importers use image verification. Local cover handling and restore in
+`backend/app/main.py` and `backend/app/restore.py` also showed no affected
+arithmetic. The inspected laptop Pillow 13.0.0 and pillow-heif Python
+sources referenced ImageMath only in Pillow's own ImageMath module.
+
+No affected path was identified in these workflows. This is a source review,
+not a runtime audit of deployed environments. Reassess if image processing
+changes and check both editions when a patched release becomes available.
+
 ## Automated jobs
 
 The production Compose `operations` profile exposes two non-public commands:
