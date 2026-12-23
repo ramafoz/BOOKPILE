@@ -26,6 +26,7 @@ class PlannedBook:
     page_count: int | None
     container_id: UUID | None
     position: int | None
+    dimensions: tuple[int | None, int | None, int | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,8 @@ def revision(
 ) -> str:
     canonical = {
         "books": [
-            [str(book.id), str(book.container_id) if book.container_id else None, book.position]
+            [str(book.id), str(book.container_id) if book.container_id else None,
+             book.position, book.page_count, book.dimensions]
             for book in sorted(books.values(), key=lambda item: str(item.id))
         ],
         "containers": [
@@ -337,7 +339,12 @@ def _project_geometry(
     errors: list[str] = []
     warning_messages: list[Message] = []
     error_messages: list[Message] = []
+    # Measured physical containers are projected in millimetres after planning.
+    # Page-based resizing here would change anchors and reject valid steps.
+    measured = {book.container_id for book in planned.values() if book.dimensions}
     for container_id in sorted(affected, key=str):
+        if container_id in measured:
+            continue
         item = projected[container_id]
         before = _container_pages(original, container_id, mean)
         after = _container_pages(planned, container_id, mean)

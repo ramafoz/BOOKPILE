@@ -414,6 +414,50 @@ def test_physical_dimension_validation_returns_422_and_rolls_back(
     assert len(shelf_creations) == 1
 
 
+def test_catalogue_map_filters_are_exact_scoped_and_paginated(client: TestClient, session: Session):
+    owner = add_user(session, "map_link_owner")
+    viewer = add_user(session, "map_link_viewer")
+    library = add_library(session, owner, viewer)
+    other = add_library(session, owner)
+    authenticate(client, session, owner)
+    cabinet = create_bookcase(client, library)
+    shelf = create_shelf(client, library, cabinet["id"], 1)
+    pile = create_container(client, library, shelf["id"], 1, kind="PILE")
+    other_case = create_bookcase(client, other)
+    other_shelf = create_shelf(client, other, other_case["id"], 1)
+    row = create_container(client, other, other_shelf["id"], 1)
+    copies = [
+        Book(library_id=library.id, title="Ocean", author="Writer",
+             container_id=UUID(pile["id"]), position=position)
+        for position in (2, 1)
+    ]
+    foreign = Book(library_id=other.id, title="Ocean", author="Writer",
+                   container_id=UUID(row["id"]), position=1)
+    session.add_all([*copies, foreign, Book(library_id=library.id, title="Ocean", author="Writer")])
+    session.commit()
+    url = f"/api/v1/libraries/{library.id}/catalogue"
+    for actor in (owner, viewer):
+        authenticate(client, session, actor)
+        exact = client.get(url, params={"book_id": str(copies[0].id)}).json()
+        assert exact["total"] == 1 and exact["books"][0]["id"] == str(copies[0].id)
+        params = {"container_id": pile["id"], "sort_by": "physical", "limit": 1, "search": "Ocean"}
+        for offset, book in enumerate(reversed(copies)):
+            page = client.get(url, params={**params, "offset": offset}).json()
+            assert page["total"] == 2 and page["books"][0]["id"] == str(book.id)
+        assert client.get(url, params={**params, "search": "Missing"}).json()["total"] == 0
+        for scope in ({"book_id": str(foreign.id)}, {"container_id": row["id"]}):
+            assert client.get(url, params=scope).json()["total"] == 0
+    membership = session.scalar(select(LibraryMembership).where(
+        LibraryMembership.library_id == library.id, LibraryMembership.user_id == viewer.id,
+    ))
+    membership.viewer_scope = "CATALOG_ONLY"
+    session.commit()
+    assert client.get(url).status_code == 200
+    for scope in ({"book_id": str(copies[0].id)}, {"container_id": pile["id"]}):
+        assert client.get(url, params=scope).status_code == 404
+
+
+
 def test_map_scope_is_enforced_and_viewers_cannot_write(
     client: TestClient, session: Session
 ) -> None:
@@ -657,6 +701,98 @@ def test_rearrangement_preview_is_read_only_and_apply_checks_revision(
         )
     )
     assert event is not None
+
+
+def test_physical_response_uses_position_for_individual_support(client: TestClient, session: Session):
+    owner = add_user(session, "step_owner")
+    library = add_library(session, owner)
+    authenticate(client, session, owner)
+    cabinet = create_bookcase(client, library)
+    shelf = create_shelf(client, library, cabinet["id"], 1)
+    row = create_container(client, library, shelf["id"], 1)
+    pile = create_container(client, library, shelf["id"], 1, kind="PILE")
+    # Reverse alphabetical order within both containers. Width is estimated.
+    for container, title, position, height, thickness in [
+        (row, "Z", 1, 200, 300), (row, "A", 2, 220, 100),
+        (pile, "Y", 1, 400, 12), (pile, "B", 2, 460, 22),
+    ]:
+        session.add(Book(library_id=library.id, title=title, author="Author",
+                         container_id=UUID(container["id"]), position=position,
+                         height_mm=height, thickness_mm=thickness))
+    session.commit()
+    initial = client.get(base(library)).json()
+    assert all(book["elevation_mm"] == 0 for book in initial["books"])
+    layout = initial["layout"]
+    layout["geometry_mode"] = "PHYSICAL"
+    for item in layout["containers"]:
+        item.update(x=0 if item["container_id"] == row["id"] else 50,
+                    width=50, y=50, height=50, pile_alignment="RIGHT", row_anchor="LEFT")
+    response = client.put(f"{base(library)}/layout", json=layout, headers=csrf())
+    assert response.status_code == 200, response.text
+    for data in (response.json(), client.get(base(library)).json()):
+        books = {book["title"]: book for book in data["books"]}
+        assert books["A"]["container_id"] == row["id"]
+        assert books["A"]["position"] == 2
+        assert books["A"]["elevation_mm"] == 22
+        assert books["Z"]["elevation_mm"] == 0
+        assert not data["layout"]["diagnostics"]
+
+
+
+def test_physical_rearrangement_projects_step_before_apply(client: TestClient, session: Session):
+    owner = add_user(session, "step_preview")
+    library = add_library(session, owner)
+    authenticate(client, session, owner)
+    cabinet = create_bookcase(client, library)
+    shelf = create_shelf(client, library, cabinet["id"], 1)
+    row = create_container(client, library, shelf["id"], 1)
+    pile = create_container(client, library, shelf["id"], 1, kind="PILE")
+    for container, title, position, height, thickness in [
+        (row, "Existing", 1, 200, 300),
+        (pile, "Moving", 1, 220, 100),
+        (pile, "Upper", 2, 400, 12),
+        (pile, "Base", 3, 460, 22),
+    ]:
+        session.add(Book(library_id=library.id, title=title, author="Author",
+                         container_id=UUID(container["id"]), position=position,
+                         height_mm=height, thickness_mm=thickness, page_count=300))
+    session.commit()
+    layout = client.get(base(library)).json()["layout"]
+    layout["geometry_mode"] = "PHYSICAL"
+    for item in layout["containers"]:
+        item.update(x=0 if item["container_id"] == row["id"] else 50,
+                    width=50, y=50, height=50, pile_alignment="RIGHT", row_anchor="LEFT")
+    saved = client.put(f"{base(library)}/layout", json=layout, headers=csrf()).json()
+    moving = next(book for book in saved["books"] if book["title"] == "Moving")
+    request = {
+        "book_id": moving["id"], "old_position_mode": "COLLAPSE",
+        "release_shelf_space": False, "completed_operations": [],
+        "steps": [{"container_id": row["id"], "position": 2, "new_position_mode": "SQUEEZE"}],
+    }
+    preview = client.post(f"{base(library)}/rearrangements/preview", json=request).json()
+    assert preview["valid_to_apply"] and not preview["diagnostics"]
+    assert preview["elevations_mm"] == {moving["id"]: 22}
+    assert client.get(base(library)).json()["books"] == saved["books"]
+    applied = client.post(f"{base(library)}/rearrangements/apply",
+                          json={**request, "revision": preview["revision"]}, headers=csrf())
+    assert applied.status_code == 200, applied.text
+    final = client.get(base(library)).json()
+    book = next(book for book in final["books"] if book["id"] == moving["id"])
+    assert (book["container_id"], book["position"], book["elevation_mm"]) == (row["id"], 2, 22)
+    assert final["layout"]["diagnostics"] == []
+    request.update(book_id=book["id"], steps=[
+        {"container_id": row["id"], "position": 1, "new_position_mode": "SQUEEZE"}
+    ])
+    reordered = client.post(f"{base(library)}/rearrangements/preview", json=request).json()
+    existing = next(book for book in final["books"] if book["title"] == "Existing")
+    assert reordered["elevations_mm"] == {existing["id"]: 22}
+    # Changing a short spine need not change its container envelope.
+    session.get(Book, UUID(book["id"])).height_mm = 219
+    session.commit()
+    stale = client.post(f"{base(library)}/rearrangements/apply",
+                        json={**request, "revision": reordered["revision"]}, headers=csrf())
+    assert stale.status_code == 409
+
 
 
 def test_visual_layout_saves_explicit_anchor_support_and_rejects_stale_writes(

@@ -207,7 +207,7 @@ def test_restore_incomplete_recovery_allows_fresh_emergency(monkeypatch, tmp_pat
             result = service.create(
                 create_database_dump=lambda path: PostgresTools(TEST_DATABASE_URL).dump(path, snapshot=snapshot),
                 source_objects=source_objects, expected_objects=[], table_counts=counts,
-                schema_revision="0035_admin_recovery_state", deployment_revision="synthetic",
+                schema_revision="0036_catalogue_order", deployment_revision="synthetic",
             )
             transaction.rollback()
 
@@ -357,7 +357,7 @@ def test_postgresql_admin_recovery_storage_boundary(monkeypatch):
             command.downgrade(alembic, "0033_admin_security_cases")
         with engine.begin() as connection:
             assert connection.scalar(text("SELECT count(*) FROM platform_admin_recovery_codes")) == 1
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0035_admin_recovery_state"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0036_catalogue_order"
             connection.execute(text("SET LOCAL ROLE bookpile_runtime"))
             for statement in (
                 "SELECT * FROM platform_admin_recovery_codes",

@@ -4,7 +4,26 @@ export type ViewingWorkspace = "CATALOGUE" | "MAP" | "STATISTICS" | "LAYOUT";
 export type QuickReadingFilter = "ANY" | "PENDING" | "ACTIVE" | "READ";
 export type QuickCatalogueSort = "title" | "author" | "physical";
 
+export type MapFilter = { kind: "BOOK" | "CONTAINER"; id: string };
+export type CatalogueOrder = Required<Pick<CatalogueQuery, "sort_by" | "sort_order">>;
+
+export function changedCatalogueOrder(current: CatalogueQuery, next: CatalogueQuery): CatalogueOrder | null {
+  if (current.container_id || next.container_id || !next.sort_by || next.sort_by === "random") return null;
+  const sort_order = next.sort_order ?? "asc";
+  if (current.sort_by === next.sort_by && current.sort_order === sort_order) return null;
+  return { sort_by: next.sort_by, sort_order };
+}
+
+export function catalogueFromMap(filter?: MapFilter, order?: CatalogueOrder): CatalogueQuery {
+  const base = { sort_by: "title", sort_order: "asc" as const, ...order };
+  if (!filter) return base;
+  return filter.kind === "BOOK"
+    ? { ...base, book_id: filter.id }
+    : { container_id: filter.id, sort_by: "physical", sort_order: "asc" };
+}
+
 const FILTER_KEYS: Array<keyof CatalogueQuery> = [
+  "book_id", "container_id",
   "search", "isbn", "language", "original_language", "genre", "publisher",
   "series_name", "translation_status", "fiction_category", "binding",
   "publication_type", "series_state", "author_structure", "page_min",

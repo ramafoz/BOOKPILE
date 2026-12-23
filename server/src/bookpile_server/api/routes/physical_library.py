@@ -130,6 +130,7 @@ def physical_response(
         books=[
             PhysicalBookResponse(
                 id=item.id,
+                elevation_mm=hierarchy.elevations_mm.get(item.id, 0),
                 title=item.title,
                 author=item.author,
                 page_count=item.page_count,

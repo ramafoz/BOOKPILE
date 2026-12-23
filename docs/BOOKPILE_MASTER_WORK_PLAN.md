@@ -434,11 +434,10 @@ implementation task in this section.
   (a shelf belongs to the selected bookcase and a container to the selected
   shelf), combine correctly with existing search, sorting and pagination, and
   preserve the existing Owner/Viewer map-visibility boundary.
-- [ ] Add contextual “view in catalogue” links to the map inspection panels
-  that currently show an individual book or the books in a selected container.
-  The destination must open the catalogue with the corresponding physical-
-  location filter applied, without exposing location identifiers from another
-  library or granting map information to catalogue-only Viewers.
+- [x] [Catalogue and map navigation](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#81-catalogue-and-map-navigation-server)
+  accepted on staging at `f86c948` for exact copies and containers in physical order.
+- [x] [Catalogue ordering](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#82-catalogue-order-preferences-server)
+  accepted on staging at `7d58c36` across sessions and clients.
 - [ ] Add structured subjects with versioned import/export and searchable,
   editable Local/Server projections.
 - [ ] Replace interim free-text genre storage with structured genres through a
@@ -485,6 +484,7 @@ implementation task in this section.
 
 [Accepted risks and safeguards](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#accepted-limitations-and-safeguards).
 
+- [ ] Evaluate [SSH keepalives (I2) and deployment continuity (I3)](server/SERVER_PRODUCTION_RUNBOOK.md#optional-ssh-continuity-improvements) without adding launch gates.
 - [ ] Expand to 50 accounts, 10 simultaneous users, 25,000 books and
   5,000 images with detailed stress tests before scaling beyond proven capacity.
 - [ ] Automate exhaustive host comparisons and revisit production failure injection.
@@ -510,6 +510,9 @@ credentials even with the same reserved name. Production creation remains
 subject to [Phase 9G](#12-phase-9g-and-private-beta-opening).
 
 ### Implementation phase 4 — Build the production delivery path
+
+[Individual book support](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#61-individual-row-book-support-after-the-accordion-server)
+accepted on staging at `31e670b`.
 
 Complete [I2–I4](#i2--reproducible-production-host) in dependency order.
 Host changes, deployments, recovery and destructive operations require

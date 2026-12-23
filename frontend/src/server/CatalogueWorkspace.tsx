@@ -68,6 +68,8 @@ import {
 import LoanManager, { LoanSummary } from "./LoanExperience";
 import type { AppLocale } from "./locale";
 import { catalogueCopy, type CatalogueCopy } from "./catalogueCopy";
+import { mapCopy } from "./mapCopy";
+import { catalogueFromMap, changedCatalogueOrder, type CatalogueOrder, type MapFilter } from "./workspacePresentation";
 
 
 const PAGE_SIZE = 25;
@@ -525,7 +527,7 @@ function BookEditor({ libraryId, initial, initialCover, roles, options, physical
   </section></div>;
 }
 
-export default function CatalogueWorkspace({ library, memberSummary, signedInUserId, perspectives, locale, onOpenProfile, onSetUpMap }: {
+export default function CatalogueWorkspace({ library, memberSummary, signedInUserId, perspectives, locale, onOpenProfile, onSetUpMap, entry, onMap, localOrder, onOrder, onFilterCleared }: {
   library: LibrarySummary;
   memberSummary: LibraryMemberSummary[];
   signedInUserId: string;
@@ -533,6 +535,11 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
   locale: AppLocale;
   onOpenProfile: (userId: string) => void;
   onSetUpMap: () => void;
+  entry?: { filter?: MapFilter };
+  onMap: (bookId: string) => void;
+  localOrder?: CatalogueOrder;
+  onOrder: (libraryId: string, order: CatalogueOrder) => void;
+  onFilterCleared: () => void;
 }) {
   const copy = useMemo(() => catalogueCopy(locale), [locale]);
   const enumLabels: Record<string, string> = {
@@ -548,7 +555,10 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
   const enumLabel = (value: string) => enumLabels[value] ?? value.replaceAll("_", " ");
   const [books, setBooks] = useState<ServerBookSummary[]>([]);
   const [total, setTotal] = useState(0);
-  const [query, setQuery] = useState<CatalogueQuery>({ limit: PAGE_SIZE, offset: 0, sort_by: "title", sort_order: "asc" });
+  const preferredOrder = localOrder ?? { sort_by: library.catalogue_sort_by, sort_order: library.catalogue_sort_order };
+  const [query, setQuery] = useState<CatalogueQuery>(() => ({
+    limit: PAGE_SIZE, offset: 0, ...catalogueFromMap(entry?.filter, preferredOrder),
+  }));
   const [draftQuery, setDraftQuery] = useState<CatalogueQuery>(query);
   const [options, setOptions] = useState(EMPTY_OPTIONS);
   const [advanced, setAdvanced] = useState(false);
@@ -623,13 +633,23 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
   useEffect(() => { queryRef.current = query; }, [query]);
 
   useEffect(() => {
-    const initial = { limit: PAGE_SIZE, offset: 0, sort_by: "title", sort_order: "asc" as const };
+    // The map seeds useState once. Refreshes follow the current scope,
+    // never a navigation filter that the reader already dismissed.
+    const current = queryRef.current;
+    const initial: CatalogueQuery = {
+      limit: PAGE_SIZE, offset: 0, sort_by: current.sort_by, sort_order: current.sort_order,
+      ...(library.can_view_map ? { book_id: current.book_id, container_id: current.container_id } : {}),
+    };
     queryRef.current = initial;
     setQuery(initial); setDraftQuery(initial); setDetails(null); setEditing(null); setReadingAction(null); setReadingManager(null); setLoanManager(null);
     void load(initial);
-    if (library.can_view_map) void serverApi.physicalLibrary(library.library_id).then(setPhysical).catch((caught) => setError(message(caught, copy("serverUnavailable"))));
+    let active = true;
+    if (library.can_view_map) void serverApi.physicalLibrary(library.library_id)
+      .then((result) => { if (active) setPhysical(result); })
+      .catch((caught) => { if (active) setError(message(caught, copy("serverUnavailable"))); });
     else setPhysical(null);
     void serverApi.catalogueOptions(library.library_id).then(setOptions).catch((caught) => setError(message(caught, copy("serverUnavailable"))));
+    return () => { active = false; };
   }, [library.library_id, library.can_view_map, load, copy]);
 
   useEffect(() => {
@@ -667,7 +687,17 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
     }
     catch (caught) { setError(message(caught)); }
   }
-  function apply(event?: FormEvent) { event?.preventDefault(); const next = { ...draftQuery, limit: PAGE_SIZE, offset: 0 }; queryRef.current = next; setQuery(next); void load(next); }
+  function applyOrder(next: CatalogueQuery) {
+    const change = changedCatalogueOrder(queryRef.current, next);
+    if (change) onOrder(library.library_id, change);
+    queryRef.current = next;
+    setQuery(next);
+    void load(next);
+  }
+  function apply(event?: FormEvent) {
+    event?.preventDefault();
+    applyOrder({ ...draftQuery, limit: PAGE_SIZE, offset: 0 });
+  }
   function page(offset: number) { const next = { ...query, offset }; queryRef.current = next; setQuery(next); setDraftQuery(next); void load(next); }
   function applyQuickReadingFilter(readingState: QuickReadingFilter) {
     const next = withQuickReadingFilter(queryRef.current, readingState);
@@ -678,10 +708,8 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
   }
   function applyQuickSort(sortBy: QuickCatalogueSort) {
     const next = withQuickCatalogueSort(queryRef.current, sortBy);
-    queryRef.current = next;
-    setQuery(next);
+    applyOrder(next);
     setDraftQuery((current) => ({ ...current, sort_by: sortBy, offset: 0 }));
-    void load(next);
   }
   async function openDetails(bookId: string) { setBusy(true); try { const [book, reading, reviews, loans] = await Promise.all([serverApi.book(library.library_id, bookId), serverApi.bookReading(library.library_id, bookId, perspectiveUserId), serverApi.goodreadsReviews(library.library_id, bookId), serverApi.bookLoans(library.library_id, bookId)]); setDetails(book); setDetailsReading(reading); setDetailsReviews(reviews); setDetailsLoans(loans); } catch (caught) { setError(message(caught)); } finally { setBusy(false); } }
   async function openReadingAction(book: ServerBookSummary) {
@@ -801,6 +829,20 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
   }
 
   const filtered = hasActiveCatalogueFilters(query);
+  const locations = useMemo(() => new Map(physicalLocations(physical, copy)
+    .map((item) => [item.container.id, item])), [physical, copy]);
+  const placedBooks = useMemo(() => new Map(physical?.books.map((book) => [book.id, book])), [physical]);
+  const scopeLabel = query.book_id ? placedBooks.get(query.book_id)?.title
+    : query.container_id ? locations.get(query.container_id)?.label : null;
+  function clearMapFilter() {
+    onFilterCleared();
+    const next = { ...query, book_id: undefined, container_id: undefined, offset: 0,
+      ...(query.container_id ? preferredOrder : {}) };
+    queryRef.current = next;
+    setQuery(next);
+    setDraftQuery(next);
+    void load(next);
+  }
   const activeLoans = Object.fromEntries((loanOverview?.loans ?? []).filter((item) => item.state === "ACTIVE").map((item) => [item.book_id, item]));
   const readingState = query.reading_state ?? "ANY";
   const quickSort = ["title", "author", "physical"].includes(query.sort_by ?? "title") ? query.sort_by ?? "title" : "";
@@ -837,9 +879,30 @@ export default function CatalogueWorkspace({ library, memberSummary, signedInUse
       <label>{copy("loanDate")}<select value={draftQuery.loan_date_field ?? "LOANED"} onChange={(e) => setDraftQuery({ ...draftQuery, loan_date_field: e.target.value as CatalogueQuery["loan_date_field"] })}><option value="LOANED">{copy("loaned")}</option><option value="EXPECTED">{copy("expectedReturn")}</option><option value="RETURNED">{copy("returned")}</option></select></label>
       <label>{copy("loanDateFrom")}<input type="date" value={draftQuery.loan_date_from ?? ""} onChange={(e) => setDraftQuery({ ...draftQuery, loan_date_from: e.target.value || undefined })} /></label><label>{copy("loanDateTo")}<input type="date" value={draftQuery.loan_date_to ?? ""} onChange={(e) => setDraftQuery({ ...draftQuery, loan_date_to: e.target.value || undefined })} /></label>
       <label>{copy("sortBy")}<select value={draftQuery.sort_by ?? "title"} onChange={(e) => setDraftQuery({ ...draftQuery, sort_by: e.target.value })}>{[["title", copy("title")], ["author", copy("author")], ["physical", copy("physicalLocation")], ["created_at", copy("dateAdded")], ["updated_at", copy("lastUpdated")], ["page_count", copy("pages")], ["publisher", copy("publisher")], ["current_ed_year", copy("editionYear")], ["original_publication_year", copy("originalYear")], ["acquisition_date", copy("acquisitionDate")], ["loaned_date", copy("loanedDate")], ["expected_return_date", copy("expectedReturn")], ["returned_date", copy("returned")]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>{copy("direction")}<select value={draftQuery.sort_order ?? "asc"} onChange={(e) => setDraftQuery({ ...draftQuery, sort_order: e.target.value as "asc" | "desc" })}><option value="asc">{copy("ascending")}</option><option value="desc">{copy("descending")}</option></select></label>
-      <div className="server-advanced-actions"><button type="button" onClick={() => { const clear = { limit: PAGE_SIZE, offset: 0, sort_by: "title", sort_order: "asc" as const }; queryRef.current = clear; setDraftQuery(clear); setQuery(clear); void load(clear); }}>{copy("clear")}</button><button className="confirm" type="submit">{copy("applyFilters")}</button></div>
+      <div className="server-advanced-actions"><button type="button" onClick={() => { onFilterCleared(); const clear = { limit: PAGE_SIZE, offset: 0, ...preferredOrder }; queryRef.current = clear; setDraftQuery(clear); setQuery(clear); void load(clear); }}>{copy("clear")}</button><button className="confirm" type="submit">{copy("applyFilters")}</button></div>
     </form>}
-    <div className={`server-book-list ${busy ? "loading" : ""}`}>{books.map((book) => { const location = locationLabel(physical, book.id, copy); const reading = readings[book.id]; const activeLoan = activeLoans[book.id]; const returnLocation = location ? ` · ${copy("returnsTo", { location })}` : ""; const custody = activeLoan ? `${activeLoan.loaned_to ? copy("onLoanTo", { borrower: activeLoan.loaned_to }) : copy("onLoan")}${returnLocation}` : reading?.active_reader_present ? `${copy("beingRead")}${returnLocation}` : (location ?? copy("noPhysicalLocation")); const perspectiveReview = bookReviews[book.id]?.find((review) => review.user_id === perspectiveUserId); return <article key={book.id}><ReadingStatusBadge reading={reading} onClick={() => void openReadingAction(book)} locale={locale} /><CoverImage libraryId={library.library_id} book={book} copy={copy} /><div><h4>{book.title}</h4><p>{book.display_author}</p><small>{[book.publisher, book.current_ed_year, book.language, book.page_count ? copy("pageCount", { count: book.page_count }) : null].filter(Boolean).join(" · ") || copy("noOptionalMetadata")}</small></div>{library.can_view_map ? <div className={`server-book-location ${activeLoan ? activeLoan.overdue ? "on-loan overdue" : "on-loan" : reading?.active_reader_present ? "being-read" : ""}`}><MapPin size={16} /><span>{custody}</span></div> : <div className="server-book-location unavailable" aria-hidden="true" />}<div className="server-book-row-actions"><button type="button" onClick={() => void openDetails(book.id)} title={copy("completeInformation")}><Eye size={17} /></button>{perspectiveReview && <a className="server-icon-link" href={perspectiveReview.url} target="_blank" rel="noreferrer" title={copy("goodreadsReview", { username: selectedPerspective?.username ?? copy("owner") })}><ExternalLink size={17} /></a>}{reading?.writable && <button type="button" onClick={() => setReadingManager(book)} title={copy("myReading")}><BookMarked size={17} /></button>}{library.role === "OWNER" && <><button type="button" onClick={() => setLoanManager(book)} title={activeLoan ? copy("manageLoan") : copy("loanBook")}><Handshake size={17} /></button><button type="button" onClick={() => void edit(book.id)} title={copy("editBookLocation")}><Pencil size={17} /></button><button type="button" onClick={() => void remove(book)} title={copy("delete")}><Trash2 size={17} /></button></>}</div></article>; })}{!busy && !books.length && (!filtered && total === 0 && library.role === "OWNER" ? <div className="server-empty-catalogue server-map-onboarding"><span><Layers3 size={34} /></span><p className="server-card-eyebrow">{copy("everyBookPlace")}</p><h4>{copy("buildPhysicalLibrary")}</h4><p>{copy("mapOnboarding")}</p><button type="button" onClick={onSetUpMap}><Layers3 size={17} /> {copy("setUpMap")}</button><small>{copy("skipMap")}</small></div> : <div className="server-empty-catalogue"><BookOpen size={38} /><h4>{copy("noBooksMatch")}</h4><p>{filtered ? copy("tryAnotherFilter") : copy("noCatalogueRecords")}</p></div>)}</div>
+    {(query.book_id || query.container_id) && library.can_view_map &&
+      <button type="button" className="server-map-filter" onClick={clearMapFilter}>
+        <MapPin size={15} /> {scopeLabel ?? copy("physicalLocation")} · {copy("clear")} <X size={14} />
+      </button>}
+    <div className={`server-book-list ${busy ? "loading" : ""}`}>{books.map((book) => { const placed = placedBooks.get(book.id);
+      const location = placed?.container_id ? locations.get(placed.container_id) : undefined; const reading = readings[book.id]; const activeLoan = activeLoans[book.id]; const custody = activeLoan
+        ? activeLoan.loaned_to ? copy("onLoanTo", { borrower: activeLoan.loaned_to }) : copy("onLoan")
+        : reading?.active_reader_present ? copy("beingRead") : null;
+      const perspectiveReview = bookReviews[book.id]?.find((review) => review.user_id === perspectiveUserId); return <article key={book.id}><ReadingStatusBadge reading={reading} onClick={() => void openReadingAction(book)} locale={locale} /><CoverImage libraryId={library.library_id} book={book} copy={copy} /><div><h4>{book.title}</h4><p>{book.display_author}</p><small>{[book.publisher, book.current_ed_year, book.language, book.page_count ? copy("pageCount", { count: book.page_count }) : null].filter(Boolean).join(" · ") || copy("noOptionalMetadata")}</small></div>{library.can_view_map ? <div className={`server-book-location ${activeLoan ? activeLoan.overdue ? "on-loan overdue" : "on-loan" : reading?.active_reader_present ? "being-read" : ""}`}>
+      {location && placed?.position ? <button type="button" className="server-location-link"
+        title={mapCopy(locale)("libraryMap")} onClick={() => onMap(book.id)}>
+        <MapPin size={16} aria-hidden="true" />
+        <span>
+          {custody && <strong>{custody}</strong>}
+          <span className="server-location-name" title={location.bookcase.name}>
+            {custody ? copy("returnsTo", { location: location.bookcase.name }) : location.bookcase.name}
+          </span>
+          <span>{copy("shelf")} {location.shelf.shelf_number} · {copy(location.container.layer === "BACKGROUND" ? "background" : "foreground")} {copy(location.container.container_type === "ROW" ? "row" : "pile")} {location.container.container_number}</span>
+          <span>{copy("position")} {placed.position}</span>
+        </span>
+      </button> : <span>{custody ?? copy("noPhysicalLocation")}</span>}
+    </div> : <div className="server-book-location unavailable" aria-hidden="true" />}<div className="server-book-row-actions"><button type="button" onClick={() => void openDetails(book.id)} title={copy("completeInformation")}><Eye size={17} /></button>{perspectiveReview && <a className="server-icon-link" href={perspectiveReview.url} target="_blank" rel="noreferrer" title={copy("goodreadsReview", { username: selectedPerspective?.username ?? copy("owner") })}><ExternalLink size={17} /></a>}{reading?.writable && <button type="button" onClick={() => setReadingManager(book)} title={copy("myReading")}><BookMarked size={17} /></button>}{library.role === "OWNER" && <><button type="button" onClick={() => setLoanManager(book)} title={activeLoan ? copy("manageLoan") : copy("loanBook")}><Handshake size={17} /></button><button type="button" onClick={() => void edit(book.id)} title={copy("editBookLocation")}><Pencil size={17} /></button><button type="button" onClick={() => void remove(book)} title={copy("delete")}><Trash2 size={17} /></button></>}</div></article>; })}{!busy && !books.length && (!filtered && total === 0 && library.role === "OWNER" ? <div className="server-empty-catalogue server-map-onboarding"><span><Layers3 size={34} /></span><p className="server-card-eyebrow">{copy("everyBookPlace")}</p><h4>{copy("buildPhysicalLibrary")}</h4><p>{copy("mapOnboarding")}</p><button type="button" onClick={onSetUpMap}><Layers3 size={17} /> {copy("setUpMap")}</button><small>{copy("skipMap")}</small></div> : <div className="server-empty-catalogue"><BookOpen size={38} /><h4>{copy("noBooksMatch")}</h4><p>{filtered ? copy("tryAnotherFilter") : copy("noCatalogueRecords")}</p></div>)}</div>
     {total > PAGE_SIZE && <nav className="server-pagination" aria-label={copy("cataloguePages")}><button disabled={(query.offset ?? 0) === 0} onClick={() => page(Math.max(0, (query.offset ?? 0) - PAGE_SIZE))}><ChevronLeft size={17} /> {copy("previous")}</button><span>{Math.floor((query.offset ?? 0) / PAGE_SIZE) + 1} / {Math.ceil(total / PAGE_SIZE)}</span><button disabled={(query.offset ?? 0) + PAGE_SIZE >= total} onClick={() => page((query.offset ?? 0) + PAGE_SIZE)}>{copy("next")} <ChevronRight size={17} /></button></nav>}
     {details && <BookDetails libraryId={library.library_id} book={details} location={locationLabel(physical, details.id, copy)} reading={detailsReading} perspectiveName={selectedPerspective?.username} reviews={detailsReviews} loans={detailsLoans} locale={locale} onClose={() => setDetails(null)} onEdit={library.role === "OWNER" ? () => void edit(details.id) : null} />}{editing && <BookEditor key={editorSequence} libraryId={library.library_id} initial={editing.book} initialCover={editing.cover} roles={options.contributor_roles} options={options} physical={physical} bookId={editing.id} initialPlacement={batchMode ? batchPlacement : null} batchMode={batchMode} scanFlow={scanFlow} batchAddedCount={batchAddedCount} locale={locale} onOpenExisting={(bookId) => { setEditing(null); setBatchMode(false); setScanFlow(false); void openDetails(bookId); }} onClose={() => { setEditing(null); setBatchMode(false); setScanFlow(false); setBatchPlacement(null); setBatchAddedCount(0); }} onSave={save} />}
     {readingAction && <ReadingActionDialog libraryId={library.library_id} book={readingAction.book} reading={readingAction.reading} locale={locale} onClose={() => setReadingAction(null)} onChanged={refreshPersonalData} />}

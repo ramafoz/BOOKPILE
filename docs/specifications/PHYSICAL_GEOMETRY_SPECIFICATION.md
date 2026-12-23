@@ -239,6 +239,70 @@ two contact points, tilt angle, rotated hitboxes, and collisions. That realistic
 two-contact tilt requires no new persisted measurement but is deliberately
 deferred because it substantially complicates rendering and interaction.
 
+### 6.1 Individual ROW book support after the accordion (Server)
+
+In PHYSICAL mode, resolve ordinary horizontal movement first. For a residual
+ROW/PILE conflict among floor-aligned roots, combine available gaps in shelf
+order if all roots in the movable span are on the floor and their widths
+fit. Roots carrying explicit dependants stay fixed and bound each span.
+Consider individual support only when the floor widths exceed the usable
+width. Restrict it to adjacent ROW and PILE roots on the same shelf, layer
+and floor. Keep explicit support chains, ROW/ROW and PILE/PILE unchanged.
+
+Use physical position order (first PILE book at the top), the projected
+anchors, actual pile alignment and resolved dimensions. Each participating
+container needs at least one explicitly measured axis on a book. Missing
+axes still use the existing estimates. A fully unmeasured container keeps
+its filled envelope, which provides no evidence of an exposed step.
+
+For each overlapping upright spine, intersect its horizontal base with
+the highest horizontal book it encounters. Require at least **8 mm** of
+continuous contact on that surface, independent of the spine's centre or
+percentage supported. A smaller positive overlap obstructs descent to
+lower steps. Keep the pair's warning if any affected spine cannot be
+supported. Resolve at most one pile per row. Preserve ceiling and third
+container warnings. This front projection does not simulate stability,
+depth, tilt or rotation.
+
+The physical library response exposes read-only `books[].elevation_mm`
+above the row baseline (zero by default). Recompute on projection without
+changing membership, order, the stored row envelope or the support graph.
+For example, 8 mm of contact on an exposed 22 mm bottom book raises only
+the contacting spine by 22 mm. Removing that book recomputes the level.
+
+The Server map uses projected shelf dimensions for the millimetre scale,
+including shelves with derived dimensions. Draw raised rows after their
+neighbours in the same layer. Their unused rectangular area must allow
+inspection of the supporting book. On these shelves, copies displayed in
+Reading or On loan retain their assigned slots for projection. Editing a
+container or shelf invalidates saved elevations on that shelf until the
+server projects the saved layout again.
+
+Rearrangement preview and Apply use the same physical projection of planned
+positions, including moves within a row. The response includes changed
+container layouts, a sparse `elevations_mm` map keyed by book ID (absence
+means zero) and current `diagnostics`. Use the preview instead of combining
+its elevations with saved ones. A measured destination uses the physical
+projection and its warnings instead of proportional page capacity. MANUAL
+and fully unmeasured destinations retain the previous capacity rules. Open
+gaps retain provisional proportional targets and prevent Apply. Recheck
+the revision including dimensions, page counts, mode and layout before
+committing. No new persisted book field or database migration is required.
+
+Regression example: on an 850 mm shelf, place a 100 mm spine after a
+300 mm spine beside a right-aligned pile with a 460 mm bottom book and
+400 mm upper book. The 10 mm overlap lifts the second spine by the bottom
+book's 22 mm thickness. Preview must leave the saved books untouched.
+Reload after Apply must match preview. Reordering the row transfers the
+lift to its new last spine.
+
+**Staging acceptance · 31e670b · #230 and #231.** The operator reported a
+successful deployment. The unchanged shelf showed one upright spine resting
+on the exposed bottom book without a collision overlay. The operator verified
+that both the raised copy and the exposed lower book were individually
+selectable and that container inspection still placed the upright copy in
+its original row with the other three books. No rearrangement was required.
+
 ## 7. Persistence and derived diagnostics
 
 Existing dimension, hierarchy, layout-revision, row-anchor, placement, and
@@ -279,6 +343,68 @@ must port Local's squeeze, swap, continue, collapse, leave-gap, preview,
 multi-move chain, and atomic Apply semantics into library-scoped PostgreSQL.
 Provisional geometry is frozen while a chain is being composed, recalculated
 on Apply, and fully rolled back on failure.
+
+### 8.1 Catalogue and map navigation (Server)
+
+Align catalogue locations independently of the available actions. Show
+furniture, shelf and container, then position on separate lines. Preserve
+custody and return information. A placed copy opens its library's full map
+with that copy selected and room for the inspector. A missing placement
+does not create a location link.
+
+The inspector opens a removable catalogue filter. Use `book_id` for one
+exact copy, including duplicate titles, or `container_id` for all assigned
+copies in a row or pile, initially sorted by ascending physical position.
+These UUID filters require current map access. Scope both results and
+counts to the authenticated library before pagination and combine with
+ordinary filters. A foreign identifier gives no matches. Catalogue-only
+Viewers cannot use either map filter. Carry navigation in memory within
+the selected library. Clearing a container filter restores the previous
+catalogue order. Map navigation itself never writes account preferences.
+
+**Staging acceptance · 2026-12-23 · f86c948 · #232.** The operator confirmed
+all five checks on the deployed Server build:
+
+1. Locations aligned across rows with different actions and long furniture names.
+2. A location opened the fitted library map with the correct copy selected
+   and its inspector visible.
+3. Returning from a book showed only that copy. Clearing the filter restored
+   the full catalogue.
+4. Returning from a pile showed its assigned copies in physical order.
+   Clearing the filter restored the previous author ordering.
+5. A dismissed filter stayed cleared after the language or perspective check.
+
+This verifies the in-memory round trip. Reloading the page, signing in again
+and synchronizing the preferred order across devices were outside this test.
+
+### 8.2 Catalogue order preferences (Server)
+
+Migration `0036_catalogue_order` adds `catalogue_sort_by` and
+`catalogue_sort_order` to `library_memberships`. Existing and new memberships
+default to title ascending. The previous application can ignore these columns.
+Dropping them would discard saved preferences.
+
+Library summaries return the signed-in member's order. Owners and Viewers
+can PUT `/api/v1/libraries/{library_id}/catalogue-order` with exactly
+`sort_by` (an ordinary catalogue sort key) and `sort_order` (asc or desc).
+Require CSRF and member mutation limits. Return 204 on success. A reading
+perspective never changes whose preference is saved.
+
+Save explicit quick or applied advanced order changes. Exclude random
+suggestions, searches, filters, pagination and temporary container ordering.
+Explicit physical sorting outside a container is a normal preference.
+Another device reads the saved value when loading library summaries.
+
+**Staging acceptance · 2026-12-23 · 7d58c36 · #235.** The operator confirmed
+all four checks after deployment:
+
+1. Descending author order survived a page reload.
+2. Signing out and back in restored the saved order.
+3. Clearing a pile filter after map navigation restored descending author order.
+4. A second browser or device loaded the same preference.
+
+Separate membership isolation is covered by the automated API test
+`test_catalogue_order_is_private_to_each_membership`.
 
 ## 9. Server implementation order
 

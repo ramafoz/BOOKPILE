@@ -88,6 +88,8 @@ export interface LibrarySummary {
   viewer_scope: "CATALOG_ONLY" | "CATALOG_AND_MAP" | null;
   selected_reading_user_id: string | null;
   can_view_map: boolean;
+  catalogue_sort_by: string;
+  catalogue_sort_order: "asc" | "desc";
 }
 
 export interface RecoverableLibrary {
@@ -452,6 +454,7 @@ export interface PhysicalBookcase {
 }
 
 export interface PhysicalBook {
+  elevation_mm?: number;
   id: string;
   title: string;
   author: string;
@@ -594,6 +597,8 @@ export interface RearrangementResult {
   geometry_errors: string[];
   geometry_error_messages: RearrangementMessage[];
   container_layouts: VisualContainerLayout[];
+  elevations_mm?: Record<string, number>;
+  diagnostics?: GeometryDiagnostic[];
 }
 
 export interface RearrangementMessage {
@@ -630,6 +635,8 @@ export interface ContainerWrite {
 }
 
 export interface CatalogueQuery {
+  book_id?: string;
+  container_id?: string;
   search?: string;
   isbn?: string;
   language?: string[];
@@ -1110,6 +1117,9 @@ export const serverApi = {
     request<ReadingPerspective[]>(
       `/libraries/${libraryId}/reading-perspectives`,
     ),
+  saveCatalogueOrder: (libraryId: string, order: Required<Pick<CatalogueQuery, "sort_by" | "sort_order">>) =>
+    request<void>(`/libraries/${libraryId}/catalogue-order`,
+      { method: "PUT", body: JSON.stringify(order) }, true),
   selectReadingPerspective: (libraryId: string, userId: string) =>
     request<ReadingPerspective[]>(
       `/libraries/${libraryId}/reading-perspective`,

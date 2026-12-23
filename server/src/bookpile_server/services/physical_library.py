@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from hashlib import sha256
 import json
@@ -42,7 +42,6 @@ from .rearrangement import (
     PlannedDraft,
     RearrangementPlanError,
     plan as plan_rearrangement,
-    revision as rearrangement_revision,
 )
 
 
@@ -66,6 +65,7 @@ class PhysicalHierarchy:
     book_counts: dict[UUID, int]
     books: list[Book]
     layout: VisualLayoutResponse
+    elevations_mm: dict[UUID, float] = field(default_factory=dict)
 
 
 class PhysicalLibraryService:
@@ -78,19 +78,18 @@ class PhysicalLibraryService:
         containers = self._repository.list_containers(library_id)
         book_counts = self._repository.book_counts(library_id)
         books = self._repository.list_books(library_id)
+        layout, elevations = self._project_layout(
+            library_id=library_id, bookcases=bookcases, shelves=shelves,
+            containers=containers, books=books,
+        )
         return PhysicalHierarchy(
             bookcases=bookcases,
             shelves=shelves,
             containers=containers,
             book_counts=book_counts,
             books=books,
-            layout=self._project_layout(
-                library_id=library_id,
-                bookcases=bookcases,
-                shelves=shelves,
-                containers=containers,
-                books=books,
-            ),
+            layout=layout,
+            elevations_mm=elevations,
         )
 
     def update_visual_layout(
@@ -117,7 +116,7 @@ class PhysicalLibraryService:
         if payload.geometry_mode == "PHYSICAL" or payload.refresh_shelves_from_physical:
             if current.layout.geometry_mode != "PHYSICAL":
                 payload = payload.model_copy(update={"refresh_shelves_from_physical": True})
-            payload, _diagnostics = self._physical_projection(current, payload)
+            payload, _, _ = self._physical_projection(current, payload)
         self._validate_layout(current, payload)
         library.geometry_mode = payload.geometry_mode
         self._repository.upsert_visual_layout(
@@ -149,7 +148,7 @@ class PhysicalLibraryService:
         shelves: list[Shelf],
         containers: list[Container],
         books: list[Book],
-    ) -> VisualLayoutResponse:
+    ) -> tuple[VisualLayoutResponse, dict[UUID, float]]:
         stored_bookcases = {
             item.bookcase_id: item
             for item in self._repository.list_bookcase_layouts(library_id)
@@ -317,9 +316,10 @@ class PhysicalLibraryService:
             outside_areas=outside_layouts,
         )
         diagnostics: list[GeometryDiagnosticResponse] = []
+        elevations: dict[UUID, float] = {}
         if library.geometry_mode == "PHYSICAL":
             provisional = PhysicalHierarchy(bookcases, shelves, containers, self._repository.book_counts(library_id), books, response)
-            projected, diagnostics = self._physical_projection(
+            projected, diagnostics, elevations = self._physical_projection(
                 provisional,
                 VisualLayoutWrite(
                     revision="0" * 64,
@@ -346,11 +346,12 @@ class PhysicalLibraryService:
             containers=container_layouts,
             outside_areas=outside_layouts,
             diagnostics=diagnostics,
-        )
+        ), elevations
 
     def _physical_projection(
-        self, hierarchy: PhysicalHierarchy, payload: VisualLayoutWrite
-    ) -> tuple[VisualLayoutWrite, list[GeometryDiagnosticResponse]]:
+        self, hierarchy: PhysicalHierarchy, payload: VisualLayoutWrite,
+        placements: dict[UUID, PlannedBook] | None = None,
+    ) -> tuple[VisualLayoutWrite, list[GeometryDiagnosticResponse], dict[UUID, float]]:
         bookcases = {item.id: item for item in hierarchy.bookcases}
         shelves = {item.id: item for item in hierarchy.shelves}
         containers = {item.id: item for item in hierarchy.containers}
@@ -421,7 +422,7 @@ class PhysicalLibraryService:
                     })
             shelf_layouts = [refreshed.get(item.shelf_id, item) for item in shelf_layouts]
         if payload.geometry_mode == "MANUAL":
-            return payload.model_copy(update={"bookcases": bookcase_layouts, "shelves": shelf_layouts}), []
+            return payload.model_copy(update={"bookcases": bookcase_layouts, "shelves": shelf_layouts}), [], {}
         shelf_layout_map = {item.shelf_id: item for item in shelf_layouts}
 
         measurements = [BookMeasurement(item.id, item.page_count, item.height_mm, item.width_mm, item.thickness_mm) for item in hierarchy.books]
@@ -429,10 +430,15 @@ class PhysicalLibraryService:
         resolved = {item.id: resolve_book_measurement(item, defaults) for item in measurements}
         books_by_container: dict[UUID, list] = {}
         explicitly_measured_containers: set[UUID] = set()
-        for book in hierarchy.books:
+        # Repository order is alphabetical. Both spines and pile levels follow position.
+        positions = placements.values() if placements is not None else hierarchy.books
+        measured_ids = {book.id for book in measurements if any(
+            axis is not None for axis in (book.height_mm, book.width_mm, book.thickness_mm)
+        )}
+        for book in sorted(positions, key=lambda book: book.position or 0):
             if book.container_id is not None:
                 books_by_container.setdefault(book.container_id, []).append(resolved[book.id])
-                if any(value is not None for value in (book.height_mm, book.width_mm, book.thickness_mm)):
+                if book.id in measured_ids:
                     explicitly_measured_containers.add(book.container_id)
         inputs = []
         for item in payload.containers:
@@ -461,7 +467,10 @@ class PhysicalLibraryService:
             "bookcases": bookcase_layouts,
             "shelves": shelf_layouts,
             "containers": container_layouts,
-        }), diagnostics
+        }), diagnostics, {
+            book_id: level for rect in projected.values()
+            for book_id, level in rect.elevations_mm.items()
+        }
 
     @staticmethod
     def _layout_revision(
@@ -745,7 +754,7 @@ class PhysicalLibraryService:
             containers=hierarchy.layout.containers,
             outside_areas=hierarchy.layout.outside_areas,
         )
-        projected, _ = self._physical_projection(hierarchy, candidate)
+        projected, _, _ = self._physical_projection(hierarchy, candidate)
         self._validate_layout(hierarchy, projected)
         self._repository.upsert_visual_layout(
             library_id=library_id,
@@ -770,6 +779,10 @@ class PhysicalLibraryService:
                 page_count=item.page_count,
                 container_id=item.container_id,
                 position=item.position,
+                dimensions=(item.height_mm, item.width_mm, item.thickness_mm)
+                if hierarchy.layout.geometry_mode == "PHYSICAL" and any(
+                    (item.height_mm, item.width_mm, item.thickness_mm)
+                ) else None,
             )
             for item in hierarchy.books
         }
@@ -837,8 +850,30 @@ class PhysicalLibraryService:
             draft = plan_rearrangement(books, containers, payload)
         except RearrangementPlanError as exc:
             raise PhysicalLibraryValidationError(str(exc)) from exc
+        # Shelf dimensions and mode also determine the elevation. A draft
+        # must not silently adopt new measurements when it is applied.
+        draft.payload["revision"] = sha256(
+            f"{draft.payload['revision']}:{hierarchy.layout.geometry_mode}:{hierarchy.layout.revision}".encode()
+        ).hexdigest()
+        layout = self._projected_layout(hierarchy, draft)
+        if layout.geometry_mode == "PHYSICAL":
+            # Use planned positions without modifying ORM objects during preview.
+            layout, diagnostics, elevations = self._physical_projection(hierarchy, layout, draft.books)
+            projected = {
+                rect.container_id: replace(
+                    draft.containers[rect.container_id], x=rect.x, y=rect.y,
+                    width=rect.width, height=rect.height,
+                ) for rect in layout.containers
+            }
+            draft = replace(draft, containers=projected)
+            draft.payload["container_layouts"] = [
+                rect for rect in layout.containers
+                if projected[rect.container_id] != containers[rect.container_id]
+            ]
+            draft.payload["elevations_mm"] = elevations
+            draft.payload["diagnostics"] = diagnostics
         try:
-            self._validate_layout(hierarchy, self._projected_layout(hierarchy, draft))
+            self._validate_layout(hierarchy, layout)
         except PhysicalLibraryValidationError as exc:
             errors = list(draft.payload["geometry_errors"])
             errors.append(str(exc))
@@ -878,7 +913,7 @@ class PhysicalLibraryService:
             payload=RearrangementRequest.model_validate(payload.model_dump(exclude={"revision"})),
         )
         original_books, original_containers = self._rearrangement_state(hierarchy)
-        current_revision = rearrangement_revision(original_books, original_containers)
+        current_revision = draft.payload["revision"]
         if payload.revision != current_revision:
             raise PhysicalLibraryConflictError(
                 "The books or layout changed after this draft was opened. Reload before applying it."
@@ -1049,7 +1084,7 @@ class PhysicalLibraryService:
                 containers=hierarchy.layout.containers,
                 outside_areas=hierarchy.layout.outside_areas,
             )
-            projected, _ = self._physical_projection(hierarchy, candidate)
+            projected, _, _ = self._physical_projection(hierarchy, candidate)
             self._validate_layout(hierarchy, projected)
             self._repository.upsert_visual_layout(
                 library_id=library_id,

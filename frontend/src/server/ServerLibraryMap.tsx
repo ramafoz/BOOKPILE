@@ -8,6 +8,7 @@ import {
   cataloguePageMean,
   catalogueBookVisualDefaults,
   physicalMapGeometry,
+  previewMapLayout,
   previewPhysicalShelfLayout,
   proportionalBookSegments,
   proportionalRearrangementSlots,
@@ -16,6 +17,7 @@ import {
 import { buildMapColourScale, MAP_COLOUR_OPTIONS, mapColourOptionLabel, type MapColourMode } from "./serverMapColour";
 import { intlLocale, type AppLocale } from "./locale";
 import { mapCopy, type MapCopy } from "./mapCopy";
+import type { MapFilter } from "./workspacePresentation";
 
 interface Camera {
   x: number;
@@ -110,7 +112,10 @@ function rearrangementMessageLabel(message: RearrangementMessage, data: Physical
   }
 }
 
-export default function ServerLibraryMap({ libraryId, perspective, locale, onBack }: { libraryId: string; perspective: ReadingPerspective | null; locale: AppLocale; onBack: () => void }) {
+export default function ServerLibraryMap({ libraryId, perspective, locale, onBack, initialBookId, onCatalogue }: {
+  libraryId: string; perspective: ReadingPerspective | null; locale: AppLocale;
+  onBack: () => void; initialBookId?: string; onCatalogue: (target: MapFilter) => void;
+}) {
   const copy = useMemo(() => mapCopy(locale), [locale]);
   const perspectiveUserId = perspective?.user_id ?? null;
   const [data, setData] = useState<PhysicalLibrary | null>(null);
@@ -148,6 +153,7 @@ export default function ServerLibraryMap({ libraryId, perspective, locale, onBac
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, width: 100, height: 100 });
   const [cameraReady, setCameraReady] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
+  const inspectorRef = useRef<HTMLElement>(null);
   const dragRef = useRef<{ pointerId: number; x: number; y: number; camera: Camera } | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{
@@ -168,14 +174,24 @@ export default function ServerLibraryMap({ libraryId, perspective, locale, onBac
     setLayoutDraft(null);
     cancelRearrangement();
     setCameraReady(false);
+    let active = true;
     void Promise.all([
       serverApi.physicalLibrary(libraryId),
       perspectiveUserId ? serverApi.readingOverview(libraryId, perspectiveUserId) : Promise.resolve(null),
       serverApi.loanOverview(libraryId),
     ])
-      .then(([physical, overview, loans]) => { setData(physical); setReadingOverview(overview); setLoanOverview(loans); })
-      .catch(() => setError(copy("unavailable")));
-  }, [copy, libraryId, perspectiveUserId]);
+      .then(([physical, overview, loans]) => {
+        if (!active) return;
+        setData(physical); setReadingOverview(overview); setLoanOverview(loans);
+        const book = physical.books.find((item) => item.id === initialBookId);
+        if (book) {
+          setInspectionMode("BOOK");
+          setSelection({ kind: "BOOK", book });
+        }
+      })
+      .catch(() => { if (active) setError(copy("unavailable")); });
+    return () => { active = false; };
+  }, [copy, initialBookId, libraryId, perspectiveUserId]);
 
   useEffect(() => {
     const element = svgRef.current;
@@ -196,23 +212,27 @@ export default function ServerLibraryMap({ libraryId, perspective, locale, onBac
     const layouts = new Map(rearrangement.container_layouts.map((item) => [item.container_id, item]));
     return {
       ...data,
-      books: data.books.map((book) => placements.has(book.id) ? { ...book, ...placements.get(book.id) } : book),
-      layout: { ...data.layout, containers: data.layout.containers.map((item) => layouts.get(item.container_id) ?? item) },
+      books: data.books.map((book) => ({
+        ...book, ...placements.get(book.id),
+        elevation_mm: rearrangement.elevations_mm?.[book.id] ?? 0,
+      })),
+      layout: { ...data.layout, diagnostics: rearrangement.diagnostics ?? data.layout.diagnostics,
+        containers: data.layout.containers.map((item) => layouts.get(item.container_id) ?? item) },
     };
   }, [data, rearrangement]);
   const mapPresentationData = useMemo(() => (
     displayData && layoutEditing && layoutDraft
-      ? { ...displayData, layout: previewPhysicalShelfLayout(displayData, layoutDraft) }
+      ? previewMapLayout(displayData, layoutDraft)
       : displayData
   ), [displayData, layoutDraft, layoutEditing]);
   const geometry = useMemo(() => mapPresentationData ? physicalMapGeometry(mapPresentationData) : null, [mapPresentationData]);
   const meanPages = useMemo(() => data ? cataloguePageMean(data.books) : 200, [data]);
   const visualDefaults = useMemo(() => data ? catalogueBookVisualDefaults(data.books) : { thicknessMm: 20, heightMm: 220, thicknessPerPage: null }, [data]);
   const geometryWarnings = useMemo(() => new Map(
-    (data?.layout.diagnostics ?? [])
+    (mapPresentationData?.layout.diagnostics ?? [])
       .filter((item) => item.entity_id)
       .map((item) => [item.entity_id as string, item.message]),
-  ), [data]);
+  ), [mapPresentationData]);
   const worldBounds = useMemo(
     () => boundsForRects([...(geometry?.bookcases ?? []), ...((data?.layout.outside_areas ?? []).map((area) => ({ x: area.x_mm, y: -area.y_mm - area.height_mm, width: area.width_mm, height: area.height_mm })))]),
     [data, geometry],
@@ -220,8 +240,15 @@ export default function ServerLibraryMap({ libraryId, perspective, locale, onBac
 
   const reset = useCallback(() => {
     const element = svgRef.current;
-    const aspect = element && element.clientHeight ? element.clientWidth / element.clientHeight : 16 / 9;
-    setCamera(fitCamera(worldBounds, Math.max(.25, aspect)));
+    const height = element?.clientHeight || 0;
+    const panel = inspectorRef.current;
+    // Fit the whole library above the selected book's inspector.
+    const available = element && panel && height
+      ? Math.min(height, Math.max(height * .25, panel.getBoundingClientRect().top - element.getBoundingClientRect().top))
+      : height;
+    const aspect = element && available ? element.clientWidth / available : 16 / 9;
+    const fit = fitCamera(worldBounds, Math.max(.25, aspect));
+    setCamera(available ? { ...fit, height: fit.height * height / available } : fit);
     setCameraReady(true);
   }, [worldBounds]);
 
@@ -546,15 +573,24 @@ export default function ServerLibraryMap({ libraryId, perspective, locale, onBac
         : [];
 
   const booksByContainer = new Map<string, PhysicalBook[]>();
+  const physical = mapData.layout.geometry_mode === "PHYSICAL";
+  const raisedRows = new Set(mapData.books.flatMap((book) =>
+    physical && book.elevation_mm && book.container_id ? [book.container_id] : []));
+  const supportedShelves = new Set(geometry.containers.filter((rect) =>
+    raisedRows.has(rect.containerId)).map((rect) => rect.shelfId));
+  const preserveSlots = new Set(geometry.containers.filter((rect) =>
+    supportedShelves.has(rect.shelfId)).map((rect) => rect.containerId));
+  const outside = (book: PhysicalBook) => moveActiveCopiesOutside
+    && (activeBookIds.has(book.id) || loanedBookIds.has(book.id));
   mapData.books.forEach((book) => {
     if (!book.container_id) return;
-    if (moveActiveCopiesOutside && (activeBookIds.has(book.id) || loanedBookIds.has(book.id))) return;
+    if (!preserveSlots.has(book.container_id) && outside(book)) return;
     booksByContainer.set(book.container_id, [...(booksByContainer.get(book.container_id) ?? []), book]);
   });
   const selectedContainer = selection?.kind === "CONTAINER"
     ? geometry.containers.find((item) => item.containerId === selection.containerId)
     : null;
-  const selectedBooks = selectedContainer ? booksByContainer.get(selectedContainer.containerId) ?? [] : [];
+  const selectedBooks = selectedContainer ? (booksByContainer.get(selectedContainer.containerId) ?? []).filter((book) => !outside(book)) : [];
   const layoutSelectionRect = layoutSelection?.kind === "BOOKCASE"
     ? geometry.bookcases.find((item) => item.bookcaseId === layoutSelection.id)
     : layoutSelection?.kind === "SHELF"
@@ -659,24 +695,26 @@ export default function ServerLibraryMap({ libraryId, perspective, locale, onBac
           {geometry.shelves.filter((shelf) => shelf.bookcaseId === bookcase.bookcaseId).map((shelf) =>
             <rect key={shelf.shelfId} className={`server-map-shelf ${layoutSelection?.kind === "SHELF" && layoutSelection.id === shelf.shelfId ? "layout-selected" : ""}`} x={shelf.x} y={shelf.y} width={shelf.width} height={shelf.height} onClick={(event) => { if (!layoutEditing) return; event.stopPropagation(); setLayoutSelection({ kind: "SHELF", id: shelf.shelfId }); }} />)}
         </g>)}
-        {[...geometry.containers].sort((a, b) => a.layer.localeCompare(b.layer)).map((container) => {
+        {[...geometry.containers].sort((a, b) => a.layer.localeCompare(b.layer)
+          || Number(raisedRows.has(a.containerId)) - Number(raisedRows.has(b.containerId))).map((container) => {
           const selected = selection?.kind === "CONTAINER" && selection.containerId === container.containerId;
           const containerBooks = booksByContainer.get(container.containerId) ?? [];
           const segments = proportionalBookSegments(
             container,
             containerBooks,
             visualDefaults,
-            data.layout.geometry_mode === "PHYSICAL",
-          );
+            physical,
+          ).filter(({ book }) => !outside(book));
           const gapPositions = rearrangement?.gaps.find((gap) => gap.container_id === container.containerId)?.positions ?? [];
           const activeBook = mapData.books.find((book) => book.id === (rearrangement?.next_active_book_id ?? moveBookId)) ?? null;
           const rearrangementSlots = rearranging && moveBookId
-            ? proportionalRearrangementSlots(container, containerBooks, gapPositions, activeBook, visualDefaults)
+            ? proportionalRearrangementSlots(container, containerBooks, gapPositions, activeBook, visualDefaults, physical)
             : [];
           const warning = geometryWarnings.get(container.containerId);
           return <g key={container.containerId} className={`server-map-container ${selected ? "selected" : ""} ${layoutSelection?.kind === "CONTAINER" && layoutSelection.id === container.containerId ? "layout-selected" : ""} ${rearranging ? "rearranging" : ""} ${warning ? "geometry-warning" : ""}`} onClick={(event) => { event.stopPropagation(); if (gestureMovedRef.current) return; if (layoutEditing) setLayoutSelection({ kind: "CONTAINER", id: container.containerId }); else if (rearranging && moveBookId && (!rearrangement || !rearrangement.complete)) { const count = (booksByContainer.get(container.containerId) ?? []).length; void previewDestination(container.containerId, String(count + 1)); } else if (!rearranging && inspectionMode === "CONTAINER") setSelection({ kind: "CONTAINER", containerId: container.containerId }); }}>
             {warning && <title>{warning}</title>}
-            <rect x={container.x} y={container.y} width={container.width} height={container.height} rx=".2" />
+            <rect x={container.x} y={container.y} width={container.width} height={container.height} rx=".2"
+              style={raisedRows.has(container.containerId) ? { fill: "none", pointerEvents: "none" } : undefined} />
             {(rearranging && moveBookId ? rearrangementSlots.filter((slot) => slot.book).map((slot) => ({ ...slot, book: slot.book! })) : segments).map((segment) => <rect
               key={segment.book.id}
               className={`server-map-book ${selection?.kind === "BOOK" && selection.book.id === segment.book.id ? "selected" : ""}`}
@@ -762,10 +800,14 @@ export default function ServerLibraryMap({ libraryId, perspective, locale, onBac
       <footer><button type="button" disabled={rearrangementBusy || (!moveSteps.length && !completedMoves.length)} onClick={() => void undoLast()}><Undo2 size={16} /> {copy("undo")}</button><button type="button" disabled={rearrangementBusy || !rearrangement?.complete || !moveBookId} onClick={addAnotherMove}><Plus size={16} /> {copy("addMove")}</button><button className="confirm" type="button" disabled={rearrangementBusy || !rearrangement?.valid_to_apply || (!moveBookId && !completedMoves.length)} onClick={() => void applyRearrangement()}><Check size={16} /> {copy("apply")}</button></footer>
       </>}
     </aside>}
-    {selection && <aside className="server-map-inspector">
+    {selection && <aside ref={inspectorRef} className="server-map-inspector">
       <button type="button" className="server-map-inspector-close" onClick={() => setSelection(null)} title={copy("clearSelection")}><X size={17} /></button>
       {selection.kind === "BOOK" ? <><p className="server-card-eyebrow">{copy("selectedBook")}</p><h4>{selection.book.title}</h4><p>{selection.book.author}</p><small>{selection.book.page_count ? copy("pages", { count: selection.book.page_count }) : copy("unknownPages", { count: Math.round(meanPages) })}</small></> : <><p className="server-card-eyebrow">{copy("selectedContainer")}</p><h4>{copy(selectedBooks.length === 1 ? "bookCount" : "booksCount", { count: selectedBooks.length })}</h4><ol>{selectedBooks.sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((book) => <li key={book.id}><button type="button" onClick={() => { setInspectionMode("BOOK"); setSelection({ kind: "BOOK", book }); }}>{book.title}<small>{book.author}</small></button></li>)}</ol></>}
-      <div><span className="server-map-inspector-actions">{selectedContainer && <button type="button" onClick={() => focus(selectedContainer)}><Focus size={16} /> {copy("focusContainer")}</button>}{selection.kind === "BOOK" && <button type="button" onClick={() => void showDetails(selection.book)} disabled={detailsBusy}><Eye size={16} /> {copy(detailsBusy ? "loadingDetails" : "completeInformation")}</button>}</span><span><Move size={15} /> {copy("readOnlyInspection")}</span></div>
+      <div><span className="server-map-inspector-actions">{selectedContainer && <button type="button" onClick={() => focus(selectedContainer)}><Focus size={16} /> {copy("focusContainer")}</button>}{selection.kind === "BOOK" && <button type="button" onClick={() => void showDetails(selection.book)} disabled={detailsBusy}><Eye size={16} /> {copy(detailsBusy ? "loadingDetails" : "completeInformation")}</button>}
+        <button type="button" onClick={() => onCatalogue({
+          kind: selection.kind, id: selection.kind === "BOOK" ? selection.book.id : selection.containerId,
+        })}><BookOpen size={16} /> {copy("catalogue")}</button>
+      </span><span><Move size={15} /> {copy("readOnlyInspection")}</span></div>
     </aside>}
     {details && <BookDetails libraryId={libraryId} book={details} location={retainedLocationLabel(data, details.id, copy)} reading={detailsReading} perspectiveName={perspective?.username} reviews={detailsReviews} loans={detailsLoans} locale={locale} onClose={() => setDetails(null)} onEdit={null} />}
   </section>;

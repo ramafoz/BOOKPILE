@@ -673,6 +673,7 @@ def _private_library_request_options(
         "create_invitation": {"role": "VIEWER", "viewer_scope": "CATALOG_ONLY"},
         "change_member": {"action": "REMOVE", "current_password": PASSWORD},
         "select_reading_perspective": {"user_id": str(resources.owner.id)},
+        "set_catalogue_order": {"sort_by": "author", "sort_order": "desc"},
         "update_book_placement": placement,
         "preview_rearrangement": rearrangement,
         "apply_rearrangement": {**rearrangement, "revision": revision},
