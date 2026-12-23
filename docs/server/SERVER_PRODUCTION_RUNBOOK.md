@@ -22,6 +22,52 @@ acceptance, observability and the Spanish staging recovery drill remain gates.
 Application startup never migrates the schema implicitly. The separate
 `migrate` service must succeed before the API starts.
 
+## Targeted host inventory
+
+Use the reviewed checkout on the host being surveyed, as the deployment
+operator. This is a diagnostic procedure. It never approves a deployment.
+The target selects expected paths only. Never infer host identity from
+the Compose project name `bookpile-production`, shared by both environments.
+Confirm the SSH destination independently. On staging, from the checkout root:
+
+```bash
+/usr/bin/python3 -I -B server/deploy/host-inventory.py --target staging
+```
+
+For the optional privileged pass, first authenticate with `sudo -v` in the
+same terminal, then repeat with `--sudo`. Keep Python unprivileged. The
+only elevated queries use non-interactive sudo for sshd -T, Fail2ban
+status and nft list tables. Normal sudo authentication and audit records
+may result. Do not grant passwordless access. No privileged Docker fallback,
+provider calls, job execution, secret file reads or configuration writes.
+Share only the inventory summary and fixed check rows. Never paste raw
+command output or credentials. Production requires separate authorization.
+
+| Area | Provisioning source and comparison boundary |
+|---|---|
+| Base | `provision-ubuntu-host.sh` expects Ubuntu 24.04 and an existing operator. It installs Git, curl, certificates, GnuPG, unattended upgrades and the Docker stack, enables Docker and unattended upgrades and grants Docker group access. Verify host Python, SSH and the operator separately. |
+| Application | Compose supplies PostgreSQL, API, mail worker, Caddy/web and the separate administration profile. Check running services and published bindings. Migration, maintenance, backup, verifier and role provisioning are jobs. They need no permanent running container. Python application dependencies, PostgreSQL backup clients and the frontend build belong in images. |
+| Host integration | Compare operator-owned private files, root-installed helpers, monitoring files, audit runtime directory and tmpfiles rule, console socket, console health directory, journal policy file and UID 10001 Caddy logs against the [operations runbook](SERVER_OPERATIONS_AND_SECURITY.md). Separate edge installers handle Fail2ban and nftables. |
+| Scheduling | Compare all nine timer templates under `server/deploy/systemd` with effective loaded timers, calendar, persistence, service target, checkout and direct Compose environment arguments where applicable. Templates mix checkout paths and environment names. Review differences before reusing them. |
+
+Use `OK` for the named check only. Package versions are abbreviated numeric
+upstream versions, not patch attestations. `MISSING` means an expected path,
+unit or running container was not found. `UNKNOWN` covers missing permission,
+query failures or unavailable execution history. `REVIEW` flags a mismatch
+or failed/stale job. Exit codes are 0 for all OK, 1 for review or missing
+items, 2 for unknowns alone and 3 for unsupported or incomplete execution.
+Do not automatically repair differences. Record environment, approved
+revision, date and redacted exceptions separately from template expectations.
+
+Recent success uses the last available main-process exit on this boot
+(35 minutes for quarter-hour jobs, 130 minutes for hourly, 26 hours for
+daily). These are diagnostic allowances. A restart can clear history.
+Service results cannot verify backup contents or external delivery.
+Review SSH Match overrides, external firewall and reachability, actual
+enforcement, effective retention, provider isolation, image digests and
+restore evidence separately. A listed jail mode describes observed
+configuration only. No package census or comparison of secret values.
+
 ## One-time host preparation
 
 Install Git and a current Docker Engine with its Compose plugin. On the accepted

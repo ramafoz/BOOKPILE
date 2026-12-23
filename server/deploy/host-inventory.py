@@ -1,0 +1,270 @@
+"""Read-only BOOKPILE host survey. Run with system Python in isolated mode."""
+
+import argparse
+from collections import Counter
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+# OnCalendar expressions from deploy/systemd, with a grace period for jitter.
+TIMERS = {
+    "backup": ("*-*-* 02:17:00", 26 * 60),
+    "backup-check": ("*:0/15", 35),
+    "deep-check": ("*-*-* 04:05:00", 26 * 60),
+    "maintenance": ("*-*-* *:11:00", 130),
+    "operations-check": ("*:0/15", 35),
+    "host-capacity-check": ("*:7/15", 35),
+    "defensive-metrics": ("*:4/15", 35),
+    "admin-audit-verifier": ("*-*-* *:09/15:00 UTC", 35),
+    "admin-audit-retention": ("*-*-* 03:37:00 UTC", 26 * 60),
+}
+PRIVILEGED = {
+    "SSH": ("/usr/sbin/sshd", "-T"),
+    "jails": ("/usr/bin/fail2ban-client", "status"),
+    "tables": ("/usr/sbin/nft", "list", "tables"),
+}
+ENV = {"LC_ALL": "C", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "SYSTEMD_COLORS": "0"}
+
+
+def query(*args):
+    """Keep raw output local. A failed query is never evidence of absence."""
+    try:
+        result = subprocess.run(
+            args, env=ENV, stdin=subprocess.DEVNULL, capture_output=True,
+            timeout=8, check=False,
+        )
+        if result.returncode == 0:
+            return result.stdout.decode("utf-8", errors="replace").strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
+def metadata(path, kind, mode, owner, group=None):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return "MISSING"
+    except OSError:
+        return "UNKNOWN"
+    if (kind(info.st_mode) and stat.S_IMODE(info.st_mode) == mode
+            and info.st_uid == owner and (group is None or group == info.st_gid)):
+        return "OK"
+    return "REVIEW"
+
+
+def properties(unit, fields):
+    raw = query("/usr/bin/systemctl", "show", "--no-pager",
+                "--property=LoadState,ActiveState," + fields, unit)
+    return dict(line.split("=", 1) for line in (raw or "").splitlines() if "=" in line)
+
+
+def unit_state(info):
+    if info.get("LoadState") == "not-found":
+        return "MISSING"
+    if not all(info.get(k) for k in ("LoadState", "ActiveState", "UnitFileState")):
+        return "UNKNOWN"
+    if (info["LoadState"], info["ActiveState"], info["UnitFileState"]) == (
+        "loaded", "active", "enabled"
+    ):
+        return "OK"
+    return "REVIEW"
+
+
+def schedule(timer, name, calendar):
+    if not timer.get("TimersCalendar"):
+        return "UNKNOWN"
+    normalized = query("/usr/bin/systemd-analyze", "calendar", "--iterations=1", calendar)
+    match = re.search(r"Normalized form:\s*([^\n]+)", normalized or "")
+    if not match:
+        return "UNKNOWN"
+    actual = re.findall(r"OnCalendar=([^;]+);", timer["TimersCalendar"])
+    if (timer.get("Unit") == name + ".service" and timer.get("Persistent") == "yes"
+            and [item.strip() for item in actual] == [match[1].strip()]):
+        return "OK"
+    return "REVIEW"
+
+
+def last_run(job, minutes):
+    if job.get("LoadState") == "not-found":
+        return "MISSING"
+    if job.get("Result") not in (None, "success"):
+        return "REVIEW"
+    if not job.get("Result") or not job.get("ExecMainExitTimestampMonotonic", "").isdigit():
+        return "UNKNOWN"
+    finished = int(job["ExecMainExitTimestampMonotonic"])
+    if not finished:
+        return "UNKNOWN"
+    elapsed = time.monotonic() - finished / 1_000_000
+    return "OK" if job.get("ExecMainStatus") == "0" and 0 <= elapsed <= minutes * 60 else "REVIEW"
+
+
+def jobs(target):
+    for key, (calendar, minutes) in TIMERS.items():
+        name = "bookpile-" + key
+        timer = properties(name + ".timer", "UnitFileState,TimersCalendar,Persistent,Unit")
+        yield key + " timer", unit_state(timer)
+        yield key + " schedule", schedule(timer, name, calendar)
+        job = properties(name + ".service",
+                         "Result,ExecMainStatus,ExecMainExitTimestampMonotonic,WorkingDirectory,ExecStart")
+        yield key + " recent success", last_run(job, minutes)
+        if key not in ("admin-audit-verifier", "host-capacity-check"):
+            directory = job.get("WorkingDirectory")
+            yield key + " checkout", verdict(directory, directory == str(ROOT))
+        if key not in ("admin-audit-verifier", "host-capacity-check", "defensive-metrics"):
+            start = job.get("ExecStart")
+            files_used = re.findall(r"--env-file(?:=|\s+)(\S+)", start or "")
+            yield key + " environment", verdict(start, files_used == ["server/.env." + target])
+
+
+def verdict(raw, ok):
+    if raw is None:
+        return "UNKNOWN"
+    return "OK" if ok else "REVIEW"
+
+
+def files(target):
+    for suffix in (target, target + ".runtime", target + ".backup" if target == "staging"
+                   else "backup", "admin-audit", "admin-audit-verifier",
+                   "admin-audit-retention", "database-roles"):
+        yield suffix + " private configuration", metadata(
+            ROOT / "server" / (".env." + suffix), stat.S_ISREG, 0o600, os.getuid())
+    for label, path, kind, mode, uid, gid in (
+        ("Caddy logs", "/var/log/bookpile", stat.S_ISDIR, 0o700, 10001, 10001),
+        ("console health", "/var/lib/bookpile/console-health", stat.S_ISDIR, 0o755, 0, 0),
+        ("audit directory", "/run/bookpile-admin-audit", stat.S_ISDIR, 0o700, 10001, 10001),
+        ("audit directory policy", "/etc/tmpfiles.d/bookpile-admin-audit.conf",
+         stat.S_ISREG, 0o644, 0, 0),
+        ("console socket", "/run/bookpile-console-evidence/evidence.sock",
+         stat.S_ISSOCK, 0o660, 0, 10001),
+        ("journal policy", "/etc/systemd/journald.conf.d/60-bookpile-retention.conf",
+         stat.S_ISREG, 0o644, 0, 0),
+    ):
+        yield label, metadata(Path(path), kind, mode, uid, gid)
+    for helper in ("sbin/bookpile-admin-audit", "sbin/bookpile-admin-audit-verifier",
+                   "sbin/bookpile-defensive-metrics", "sbin/bookpile-defensive-alerts",
+                   "sbin/bookpile-host-capacity-check", "libexec/bookpile-console-health.py",
+                   "libexec/bookpile/bookpile-console-evidence.py"):
+        yield helper.split("/")[-1], metadata(Path("/usr/local") / helper, stat.S_ISREG,
+                                              0o755, 0, 0)
+    for key in ("backup", "maintenance", "operations", "deep-check", "capacity"):
+        yield key + " monitoring configuration", metadata(
+            Path("/etc/bookpile") / ("healthchecks-" + key + ".curl"), stat.S_ISREG, 0o600, 0)
+
+
+def packages():
+    release = query("/usr/bin/cat", "/etc/os-release")
+    yield "Ubuntu 24.04", verdict(release, 'VERSION_ID="24.04"' in (release or "").splitlines()
+                                 and "ID=ubuntu" in (release or "").splitlines())
+    for package in ("git", "curl", "python3", "docker-ce", "docker-ce-cli", "containerd.io",
+                    "docker-compose-plugin", "docker-buildx-plugin", "unattended-upgrades",
+                    "fail2ban", "nftables", "openssh-server"):
+        raw = query("/usr/bin/dpkg-query", "-W", "-f=${Status} ${Version}", package)
+        version = re.fullmatch(r"install ok installed (?:\d+:)?(\d{1,5}(?:\.\d{1,5}){0,3})[^\s]*", raw or "")
+        if version:
+            yield package + " " + version[1], "OK"
+        else:
+            yield package, verdict(raw, False)
+    for unit in ("docker.service", "unattended-upgrades.service", "fail2ban.service",
+                 "bookpile-console-evidence.socket"):
+        yield unit, unit_state(properties(unit, "UnitFileState"))
+    try:
+        Path("/run/reboot-required").lstat()
+    except FileNotFoundError:
+        yield "no restart requested", "OK"
+    except OSError:
+        yield "no restart requested", "UNKNOWN"
+    else:
+        yield "no restart requested", "REVIEW"
+
+
+def containers():
+    # Only the local socket. Do not query container environments or Compose config.
+    raw = query("/usr/bin/docker", "--host=unix:///var/run/docker.sock", "ps",
+                "--filter", "label=com.docker.compose.project=bookpile-production",
+                "--format", '{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}|{{.Ports}}')
+    rows = [line.split("|") for line in (raw or "").splitlines()]
+    for service in ("db", "api", "web", "email-worker", "admin-audit"):
+        matches = [row for row in rows if row[0] == service]
+        if raw is None or any(len(row) != 4 for row in rows):
+            state = "UNKNOWN"
+        elif not matches:
+            state = "MISSING"
+        else:
+            _, running, health, ports = matches[0]
+            bindings = re.findall(r":(\d+)->(\d+)/tcp", ports)
+            expected = {("80", "8080"), ("443", "8443")} if service == "web" else set()
+            state = verdict(raw, len(matches) == 1 and running == "running"
+                            and (service not in ("db", "api") or "(healthy)" in health)
+                            and set(bindings) == expected and ports.count("->") == len(bindings))
+        yield service + " running and bindings", state
+
+
+def security(privileged):
+    listeners = query("/usr/bin/ss", "-H", "-lnt")
+    ports = set()
+    for line in (listeners or "").splitlines():
+        fields = line.split()
+        if len(fields) < 5 or ":" not in fields[3]:
+            listeners = None
+            break
+        host, port = fields[3].rsplit(":", 1)
+        if not host.startswith("127.") and host != "[::1]":
+            ports.add(port)
+    yield "SSH listener on standard port", verdict(listeners, "22" in ports)
+    yield "no unexpected non-loopback TCP ports", verdict(listeners, ports <= {"22", "80", "443"})
+    for title, command in PRIVILEGED.items():
+        raw = query("/usr/bin/sudo", "-n", "--", *command) if privileged else None
+        if title == "SSH":
+            lines = (raw or "").splitlines()
+            for item in ("permitrootlogin no", "passwordauthentication no",
+                         "kbdinteractiveauthentication no", "pubkeyauthentication yes"):
+                yield "SSH " + item, verdict(raw, item in lines)
+        elif title == "jails":
+            for jail in ("health-live", "health-ready", "scanner", "edge-volume"):
+                modes = re.findall(r"\bbookpile-" + jail + r"-(observe|enforce)\b", raw or "")
+                mode = modes[0] if len(modes) == 1 else "unconfirmed"
+                yield "Fail2ban " + jail + " " + mode, verdict(raw, len(modes) == 1)
+        else:
+            yield "nftables BOOKPILE table", verdict(raw, "table inet bookpile" in (raw or "").splitlines())
+
+
+def report(groups):
+    counts = Counter()
+    for title, checks in groups:
+        print("\n" + title)
+        for label, state in checks:
+            print(f"  {state:8} {label}")
+            counts[state] += 1
+    print("\n" + "  ".join(f"{key}={counts[key]}" for key in ("OK", "REVIEW", "MISSING", "UNKNOWN")))
+    if counts["MISSING"] or counts["REVIEW"]:
+        return 1
+    return 2 if counts["UNKNOWN"] else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", choices=("staging", "production"), required=True)
+    parser.add_argument("--sudo", action="store_true", help="use cached sudo for three fixed queries")
+    args = parser.parse_args()
+    if sys.platform != "linux" or os.getuid() == 0:
+        print("Run as the non-root Linux deployment operator.")
+        return 3
+    return report([
+        ("Host", packages()), ("Files and permissions", files(args.target)),
+        ("Containers", containers()), ("Scheduled jobs", jobs(args.target)),
+        ("Host protection", security(args.sudo)),
+    ])
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception:
+        print("Inventory incomplete. Diagnostic details suppressed.")
+        sys.exit(3)
