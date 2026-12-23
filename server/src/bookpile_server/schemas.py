@@ -861,7 +861,20 @@ class CreateLibraryRequest(BaseModel):
     name: str = Field(min_length=1, max_length=160)
 
 
+class CatalogueOrderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sort_by: Literal[
+        "title", "author", "created_at", "updated_at", "page_count", "publisher",
+        "current_ed_year", "original_publication_year", "acquisition_date",
+        "loaned_date", "expected_return_date", "returned_date", "physical",
+    ]
+    sort_order: Literal["asc", "desc"]
+
+
 class LibrarySummaryResponse(BaseModel):
+    catalogue_sort_by: str
+    catalogue_sort_order: Literal["asc", "desc"]
     library_id: UUID
     name: str
     slug: str

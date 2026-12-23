@@ -436,7 +436,8 @@ implementation task in this section.
   preserve the existing Owner/Viewer map-visibility boundary.
 - [x] [Catalogue and map navigation](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#81-catalogue-and-map-navigation-server)
   accepted on staging at `f86c948` for exact copies and containers in physical order.
-- [ ] Synchronize preferred catalogue ordering per account and library across devices.
+- [x] [Catalogue ordering](specifications/PHYSICAL_GEOMETRY_SPECIFICATION.md#82-catalogue-order-preferences-server)
+  persists per account and library across devices. Staging verification pending.
 - [ ] Add structured subjects with versioned import/export and searchable,
   editable Local/Server projections.
 - [ ] Replace interim free-text genre storage with structured genres through a

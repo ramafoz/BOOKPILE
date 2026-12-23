@@ -5,7 +5,14 @@ export type QuickReadingFilter = "ANY" | "PENDING" | "ACTIVE" | "READ";
 export type QuickCatalogueSort = "title" | "author" | "physical";
 
 export type MapFilter = { kind: "BOOK" | "CONTAINER"; id: string };
-export type CatalogueOrder = Pick<CatalogueQuery, "sort_by" | "sort_order">;
+export type CatalogueOrder = Required<Pick<CatalogueQuery, "sort_by" | "sort_order">>;
+
+export function changedCatalogueOrder(current: CatalogueQuery, next: CatalogueQuery): CatalogueOrder | null {
+  if (current.container_id || next.container_id || !next.sort_by || next.sort_by === "random") return null;
+  const sort_order = next.sort_order ?? "asc";
+  if (current.sort_by === next.sort_by && current.sort_order === sort_order) return null;
+  return { sort_by: next.sort_by, sort_order };
+}
 
 export function catalogueFromMap(filter?: MapFilter, order?: CatalogueOrder): CatalogueQuery {
   const base = { sort_by: "title", sort_order: "asc" as const, ...order };

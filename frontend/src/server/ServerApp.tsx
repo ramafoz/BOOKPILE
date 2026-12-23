@@ -548,12 +548,17 @@ function AccountHome({ user, onSignedOut }: { user: CurrentUser; onSignedOut: ()
   const [memberChangePassword, setMemberChangePassword] = useState("");
   const [workspace, changeWorkspace] = useState<"CATALOGUE" | "MAP" | "STATISTICS" | "LAYOUT" | "ACCOUNT">("CATALOGUE");
   const [navigation, setNavigation] = useState<{
-    libraryId: string; selectedBook?: string; filter?: MapFilter; order?: CatalogueOrder;
+    libraryId: string; selectedBook?: string; filter?: MapFilter;
   }>();
-  const catalogueOrder = useRef<{ libraryId: string; order: CatalogueOrder } | null>(null);
-  const rememberOrder = useCallback((libraryId: string, order: CatalogueOrder) => {
-    catalogueOrder.current = { libraryId, order };
-  }, []);
+  const orderWrites = useRef(Promise.resolve());
+  const [orders, setOrders] = useState<Record<string, CatalogueOrder>>({});
+  function rememberOrder(libraryId: string, order: CatalogueOrder) {
+    setOrders((items) => ({ ...items, [libraryId]: order }));
+    // Keep rapid selections in click order even when network latency varies.
+    orderWrites.current = orderWrites.current
+      .then(() => serverApi.saveCatalogueOrder(libraryId, order))
+      .catch((caught) => setError(friendlyError(caught, t)));
+  }
   const setWorkspace = useCallback((next: typeof workspace) => {
     setNavigation(undefined);
     changeWorkspace(next);
@@ -647,7 +652,10 @@ function AccountHome({ user, onSignedOut }: { user: CurrentUser; onSignedOut: ()
   }
 
   const reloadLibraries = useCallback(async (preferredId?: string) => {
+    const pending = orderWrites.current;
+    await pending;
     const result = await serverApi.libraries();
+    if (pending === orderWrites.current) setOrders({});
     setLibraries(result);
     setSelectedId((current) => {
       const wanted = preferredId ?? current;
@@ -1074,8 +1082,7 @@ function AccountHome({ user, onSignedOut }: { user: CurrentUser; onSignedOut: ()
                     initialBookId={navigation?.libraryId === selected.library_id ? navigation.selectedBook : undefined}
                     onBack={() => changeWorkspace("CATALOGUE")}
                     onCatalogue={(filter) => {
-                      setNavigation({ libraryId: selected.library_id, filter,
-                        order: navigation?.libraryId === selected.library_id ? navigation.order : undefined });
+                      setNavigation({ libraryId: selected.library_id, filter });
                       changeWorkspace("CATALOGUE");
                     }} />
                 : workspace === "STATISTICS" && (perspectives.find((item) => item.selected) ?? perspectives[0])
@@ -1084,12 +1091,12 @@ function AccountHome({ user, onSignedOut }: { user: CurrentUser; onSignedOut: ()
                   ? <PhysicalLibraryWorkspace key={`${selected.library_id}-${libraryRevision}`} libraryId={selected.library_id} locale={workspaceLocale} />
                   : <CatalogueWorkspace key={`${selected.library_id}-${libraryRevision}`} library={selected} memberSummary={memberSummary} signedInUserId={user.user_id} perspectives={perspectives} locale={workspaceLocale} onOpenProfile={setProfileUserId} onSetUpMap={() => setWorkspace("LAYOUT")}
                       entry={selected.can_view_map && navigation?.libraryId === selected.library_id ? navigation : undefined}
+                      localOrder={orders[selected.library_id]}
                       onOrder={rememberOrder}
                       onFilterCleared={() => setNavigation((current) =>
                         current?.filter ? { ...current, filter: undefined } : current)}
                       onMap={(selectedBook) => {
-                        setNavigation({ libraryId: selected.library_id, selectedBook,
-                          order: catalogueOrder.current?.libraryId === selected.library_id ? catalogueOrder.current.order : undefined });
+                        setNavigation({ libraryId: selected.library_id, selectedBook });
                         changeWorkspace("MAP");
                       }} />}
               <section className={`server-dashboard-panel server-floating-control-panel ${controlsPanel === "VIEW" ? "open" : ""}`} style={anchoredPanelStyle(560, "right")}>
@@ -1098,8 +1105,7 @@ function AccountHome({ user, onSignedOut }: { user: CurrentUser; onSignedOut: ()
                 <nav className="server-view-choices" aria-label={copy("libraryView")}>
                   <button type="button" className={workspace === "CATALOGUE" ? "active" : ""} onClick={() => { setWorkspace("CATALOGUE"); setControlsPanel(null); }}><BookOpen size={17} /> {copy("catalogue")}</button>
                   {selected.can_view_map && <button type="button" className={workspace === "MAP" ? "active" : ""} onClick={() => {
-                    setNavigation({ libraryId: selected.library_id,
-                      order: catalogueOrder.current?.libraryId === selected.library_id ? catalogueOrder.current.order : undefined });
+                    setNavigation({ libraryId: selected.library_id });
                     changeWorkspace("MAP");
                     setControlsPanel(null);
                    }}><Map size={17} /> {copy("libraryMap")}</button>}

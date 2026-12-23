@@ -74,7 +74,7 @@ OWNER_LIBRARY_MUTATION_ROUTES = frozenset(
     }
 )
 
-MEMBER_LIBRARY_MUTATION_ROUTES = frozenset({"select_reading_perspective"})
+MEMBER_LIBRARY_MUTATION_ROUTES = frozenset({"select_reading_perspective", "set_catalogue_order"})
 
 LIBRARY_MUTATION_ROUTES = (
     OWNER_LIBRARY_MUTATION_ROUTES | MEMBER_LIBRARY_MUTATION_ROUTES
