@@ -33,6 +33,7 @@ def machine(tmp_path, monkeypatch):
     commands = []
     writes = []
     active = set()
+    groups = ["root:x:0:"]
 
     def run(*args, **kwargs):
         commands.append(args)
@@ -42,6 +43,10 @@ def machine(tmp_path, monkeypatch):
             return "amd64" if args[1] == "--print-architecture" else ""
         if args[0] == "id":
             return " ".join(grants)
+        if args == ("getent", "passwd"):
+            return "root:x:0:0::/root:/bin/bash"
+        if args == ("getent", "group"):
+            return "\n".join(groups)
         if args[0] == "getent":
             return ""
         if args[:2] in (("systemctl", "list-units"), ("systemctl", "list-unit-files")):
@@ -60,6 +65,9 @@ def machine(tmp_path, monkeypatch):
             return "-----BEGIN PGP PUBLIC KEY BLOCK-----\nfixture"
         elif args[:2] == ("systemctl", "enable"):
             active.add(args[-1])
+        elif args[0] == "groupadd":
+            assert args[1:] == ("--gid", "10001", "bookpile-console-evidence")
+            groups.append("bookpile-console-evidence:x:10001:")
         elif args[0] == "usermod":
             grants.add("docker")
         else:
@@ -93,7 +101,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(host.socket, "gethostname", lambda: "fixture")
     monkeypatch.setattr(host.sys, "stdin", SimpleNamespace(isatty=lambda: True))
     return SimpleNamespace(user=user, files=files, writes=writes, commands=commands,
-                           packages=packages, active=active, grants=grants)
+                           packages=packages, active=active, grants=grants, groups=groups)
 
 
 @pytest.mark.parametrize("target", ["production", "staging"])
@@ -278,7 +286,7 @@ def test_components_simulation_and_repeat(machine, target, monkeypatch):
     assert not m.writes
     host.provision("apply", target, m.user, "components")
     assert m.writes.count("CREATE") == 35
-    assert all(c[1] in ("list-units", "list-unit-files") for c in m.commands)
+    assert all(c[0] == "getent" or c[1] in ("list-units", "list-unit-files") for c in m.commands)
     m.writes.clear()
     host.provision("apply", target, m.user, "components")
     assert not m.writes
@@ -330,7 +338,11 @@ def test_components_block_before_first_write(machine, monkeypatch, capsys, confl
         m.files[dest] = entry()
         (dest / "custom.conf").write_text("PRIVATE_SENTINEL")
     elif conflict in ("active", "enabled"):
+        original = host.run
+
         def state(*cmd):
+            if cmd[0] == "getent":
+                return original(*cmd)
             if cmd[1] == "list-units":
                 return "PRIVATE_SENTINEL active" if conflict == "active" else ""
             return "bookpile-backup.timer enabled enabled"
@@ -360,3 +372,214 @@ def test_component_retry_preserves_installed_files(machine, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _: "COMPONENTS STAGING")
     host.provision("apply", "staging", m.user, "components")
     assert m.writes.count("CREATE") == 35
+
+
+@pytest.mark.parametrize("bad", ["other:x:10001:", "bookpile-console-evidence:x:20000:",
+                                 "bookpile-console-evidence:x:10001:member", "primary"])
+def test_console_group_conflict_preserves_host(machine, monkeypatch, bad):
+    original = host.run
+    if bad == "primary":
+        def lookup(*args, **kwargs):
+            if args == ("getent", "passwd"):
+                return "member:x:1234:10001::/home/member:/bin/bash"
+            return original(*args, **kwargs)
+        monkeypatch.setattr(host, "run", lookup)
+    else:
+        machine.groups.append(bad)
+    with pytest.raises(host.Blocked):
+        host.provision("apply", "production", machine.user)
+    assert not machine.writes
+
+
+ACT = spec_from_file_location("activate_host", DEPLOY / "activate_host.py")
+activation = module_from_spec(ACT)
+ACT.loader.exec_module(activation)
+
+
+@pytest.fixture(params=["staging", "production"])
+def deployed(machine, monkeypatch, request):
+    m = machine
+    m.target = request.param
+    foundation(m, m.target, monkeypatch)
+    host.provision("apply", m.target, m.user, "components")
+    assert m.groups.count("bookpile-console-evidence:x:10001:") == 1
+    assert (host.ROOT / "etc/tmpfiles.d/bookpile-console-evidence.conf").read_bytes() == (
+        b"d /run/bookpile-console-evidence 0755 root root -\n")
+    root = m.user.home / "b" if m.target == "staging" else host.ROOT / "opt/bookpile"
+    server = root / "server"
+    server.mkdir(parents=True)
+    m.files[server] = entry(0o750, 1000, 1000)
+    manifest = server / "compose.production.yaml"
+    manifest.write_bytes((host.SERVER / "compose.production.yaml").read_bytes())
+    m.files[manifest] = entry(0o644, 1000, 1000, stat.S_IFREG)
+    for name in (m.target, m.target + ".runtime", "staging.backup" if m.target == "staging"
+                 else "backup", "admin-audit", "admin-audit-verifier", "admin-audit-retention",
+                 "database-roles"):
+        m.files[server / (".env." + name)] = entry(0o600, 1000, 1000, stat.S_IFREG, 100)
+    for name in activation.INVENTORY["MONITORS"]:
+        path = host.ROOT / "etc/bookpile" / ("healthchecks-" + name + ".curl")
+        m.files[path] = entry(0o600, kind=stat.S_IFREG, size=32)
+    m.files[host.ROOT / "etc/bookpile/raw-evidence-hmac.key"] = entry(0o600, kind=stat.S_IFREG, size=32)
+    m.files[host.ROOT / "run/bookpile-admin-audit/audit.sock"] = entry(0o600, 10001, 10001, stat.S_IFSOCK)
+    m.socket = host.ROOT / "run/bookpile-console-evidence/evidence.sock"
+    m.enabled = set()
+    m.active.clear()
+    m.writes.clear()
+    m.calls = []
+    m.problem = None
+    original = host.run
+
+    def run(*cmd, **kwargs):
+        if cmd[0] == "getent":
+            return original(*cmd, **kwargs)
+        if cmd[0] == "/usr/sbin/runuser":
+            assert cmd[-2:] == ("config", "--images")
+            assert str(server / (".env." + m.target)) in cmd
+            return "fixture:1\nbackup:1"
+        if cmd[:2] == activation.DOCKER:
+            if cmd[2:4] == ("image", "inspect"):
+                if m.problem == "images":
+                    raise host.Blocked("missing image")
+                return "id"
+            assert cmd[2] == "inspect"
+            if "config_files" in cmd[4]:
+                return "\n".join(["other" if m.problem == "checkout" else str(manifest)] * 5)
+            if ".Mounts" in cmd[4]:
+                return ("" if m.problem == "mount" else
+                        "/run/bookpile-console-evidence /run/bookpile-console-evidence false")
+            return "127.0.0.1:8100/health/ready"
+        assert cmd[0] == "systemctl"
+        unit = cmd[-1]
+        if cmd[1] == "show":
+            base = "/etc/systemd/system/" + unit.replace("@probe.service", "@.service")
+            drop = ""
+            if unit.endswith(".service") and unit[9:-8] in host.PING_JOBS:
+                drop = base + ".d/10-healthchecks.conf"
+            if m.problem == "override":
+                drop = "PRIVATE_SENTINEL"
+            calendar = ""
+            if unit.endswith(".timer"):
+                calendar = activation.INVENTORY["expected_calendar"](m.target, unit[9:-6])
+            if m.problem == "calendar":
+                calendar = "unexpected"
+            running = m.problem in ("busy", "orphan", "waiting") and "bookpile-backup.timer" in m.active
+            busy_timer = running and unit == "bookpile-backup.timer"
+            status = "active" if unit in m.active else "inactive"
+            if running and unit == "bookpile-backup.service" and m.problem != "orphan":
+                status = "activating"
+            substate = "running" if busy_timer and m.problem != "waiting" else "waiting"
+            return "\n".join(("TimersCalendar={ OnCalendar=" + calendar + " ; }", "LoadState=loaded", "FragmentPath=" + base, "DropInPaths=" + drop,
+                              "NeedDaemonReload=no", "Persistent=yes", "SubState=" + substate,
+                              "NextElapseUSecRealtime=" + ("infinity" if busy_timer else "soon"),
+                              "Unit=" + unit.replace(".timer", ".service"),
+                              "ActiveState=" + status,
+                              "UnitFileState=" + ("enabled" if unit in m.enabled else "disabled")))
+        m.calls.append(cmd[1:])
+        if cmd[1] == "daemon-reload":
+            return ""
+        assert unit.endswith((".timer", ".socket"))
+        if cmd[-2] == "enable":
+            assert unit not in m.enabled
+            m.enabled.add(unit)
+        elif cmd[1] == "start":
+            if unit == m.problem:
+                raise host.Blocked("interrupted")
+            assert unit in m.enabled and unit not in m.active
+            m.active.add(unit)
+            if unit == activation.SOCKET and m.problem != "socket":
+                m.files[m.socket] = entry(0o660, 0, 10001, stat.S_IFSOCK)
+        else:
+            pytest.fail("unexpected action")
+        return ""
+
+    monkeypatch.setattr(host, "run", run)
+    monkeypatch.setitem(activation.INVENTORY["schedule"].__globals__, "query",
+                        lambda *args: "Normalized form: " + args[-1])
+    monkeypatch.setitem(activation.INVENTORY, "containers",
+                        lambda: [("api", "REVIEW" if m.problem == "api" else "OK")])
+    monkeypatch.setattr("builtins.input", lambda _: "ACTIVATE " + m.target.upper())
+    m.activate = lambda mode: activation.activate(host, mode, m.target, m.user)
+    return m
+
+
+def test_activation_recovery_and_repeat(deployed, capsys):
+    m = deployed
+    m.activate("inspect")
+    m.activate("plan")
+    assert not m.calls and not m.writes
+    m.problem = "bookpile-maintenance.timer"
+    with pytest.raises(host.Blocked, match="interrupted"):
+        m.activate("apply")
+    assert m.problem in m.enabled - m.active and activation.SOCKET in m.active
+    assert m.writes == ["CREATE"]
+    m.problem = None
+    m.activate("apply")
+    assert len(m.active) == 10 and m.active == m.enabled
+    m.calls.clear()
+    m.activate("apply")
+    assert not m.calls and m.writes == ["CREATE"]
+    assert "Check scheduled results separately" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("problem", ["api", "images", "mount", "override", "existing", "calendar", "checkout",
+                                     "confirmation", "monitor", "key", "changed"])
+def test_activation_refuses_before_mutation(deployed, problem, monkeypatch, capsys):
+    m = deployed
+    m.problem = problem
+    if problem == "existing":
+        m.enabled.add("bookpile-backup.timer")
+    if problem == "confirmation":
+        monkeypatch.setattr("builtins.input", lambda _: "PROVISION " + m.target.upper())
+    if problem == "monitor":
+        del m.files[host.ROOT / "etc/bookpile/healthchecks-defensive-warning-open.curl"]
+    if problem == "key":
+        m.files[host.ROOT / "etc/bookpile/raw-evidence-hmac.key"].st_size = 0
+    if problem == "changed":
+        def change(_):
+            m.problem = "api"
+            return "ACTIVATE " + m.target.upper()
+        monkeypatch.setattr("builtins.input", change)
+    with pytest.raises(host.Blocked) as error:
+        m.activate("apply")
+    assert not m.calls and not m.writes
+    assert "PRIVATE_SENTINEL" not in str(error.value) + capsys.readouterr().out
+
+
+def test_bad_console_socket_stops_before_timers(deployed):
+    deployed.problem = "socket"
+    with pytest.raises(host.Blocked, match="evidence.sock"):
+        deployed.activate("apply")
+    assert deployed.enabled == {activation.SOCKET}
+
+
+def test_first_binding_cannot_adopt_existing_checkout(machine):
+    m = machine
+    checkout = m.user.home / "b"
+    m.files[checkout] = m.files[checkout / "server"] = entry(0o750, 1000, 1000)
+    with pytest.raises(host.Blocked, match="adoption"):
+        host.provision("apply", "staging", m.user)
+    assert not m.writes
+
+
+def test_existing_group_is_kept_and_unsafe_runtime_preserved(machine):
+    m = machine
+    m.groups.append("bookpile-console-evidence:x:10001:")
+    assert host.evidence_group().kind == "KEEP"
+    m.files[host.ROOT / "run/bookpile-console-evidence"] = entry(0o777)
+    with pytest.raises(host.Blocked, match="console runtime"):
+        host.provision("apply", "staging", m.user)
+    assert not m.writes
+
+
+def test_resume_during_running_backup(deployed):
+    m = deployed
+    m.problem = "bookpile-maintenance.timer"
+    with pytest.raises(host.Blocked, match="interrupted"):
+        m.activate("apply")
+    assert "bookpile-backup.timer" in m.active
+    m.problem = "busy"
+    m.activate("apply")
+    assert len(m.active) == 10 and m.calls.count(("start", "bookpile-backup.timer")) == 1
+    for m.problem in ("orphan", "waiting"):
+        with pytest.raises(host.Blocked, match="schedule"):
+            m.activate("inspect")
