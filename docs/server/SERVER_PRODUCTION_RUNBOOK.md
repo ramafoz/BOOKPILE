@@ -116,12 +116,36 @@ unknowns were the protected monitoring files verified before restart only.
 
 The unattended upgrade dry run selected liberror-perl, libheif1 and
 libheif-plugin-aomdec/aomenc. Both APT timers listed next runs, with
-apt-daily-upgrade scheduled around 06:57 UTC on 2026-12-24. This was
-selection evidence only. For follow-up compare installed versions against
-the selected liberror-perl 0.17029-2ubuntu0.1 and libheif packages
-1.17.6-1ubuntu4.12 or later, check the automatic job outcome and repeat
-the privileged inventory after scheduled runs. Keep deployment and
-inventory revisions distinct when recording the result.
+apt-daily-upgrade scheduled around 06:57 UTC on 2026-12-24. The dry
+run established selection only.
+
+### Staging follow-up 2026-12-24
+
+The operator advanced only the staging checkout to `7aa4a4b` (#239).
+The application remained at `55ae7bd`. No provisioning or deployment ran.
+
+The privileged inventory returned 102 OK and zero REVIEW, MISSING, UNKNOWN
+or PENDING. All nine timers matched their schedules and their services
+reported recent success after boot. All five protected monitoring files
+passed metadata checks. Both APT timers passed and there were zero failed
+BOOKPILE units. No restart was requested. File checks do not establish
+delivery to external monitors.
+
+The unattended upgrade log recorded selection at 06:57:54 UTC and successful
+installation at 06:58:04 UTC. The automatic service exited with status 0.
+The package database confirmed `liberror-perl` at `0.17029-2ubuntu0.1` and
+`libheif1`, `libheif-plugin-aomdec` and `libheif-plugin-aomenc` at
+`1.17.6-1ubuntu4.12`.
+
+Sentry showed one handled email worker database connection error in the
+30-day issue view, at 17:14:14 UTC on December 23, with no recurrence
+at review on December 24. Timing is consistent with the authorized restart.
+The worker was running with zero reported restarts and a start time of
+17:14:38 UTC on December 23. The December 24 outbox report at 17:15:17 UTC
+showed ready with zero failed and zero overdue messages. The 17:30:07 UTC
+check also succeeded with both counters at zero, verified one minute later
+against the host clock. The operator authorized resolution and Sentry
+confirmed the issue was resolved.
 
 ## One-time host preparation
 

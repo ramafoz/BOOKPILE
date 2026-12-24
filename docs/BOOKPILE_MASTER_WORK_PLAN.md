@@ -312,7 +312,8 @@ constitute implementation or authorization to change a host.
 - [ ] 1. Prepare and verify a reproducible, protected production VPS with
   targeted comparison against staging and restricted access on the final domain.
   [Staging inventory and restart](server/SERVER_PRODUCTION_RUNBOOK.md#staging-inventory-and-restart-2026-12-23)
-  recorded. Verify post-boot job results and security updates on 2026-12-24.
+  verified on 2026-12-24, including all nine scheduled jobs and automatic
+  security updates.
   [Host foundation](server/SERVER_PRODUCTION_RUNBOOK.md#one-time-host-preparation)
   implemented for simulation. Live provisioning, scheduled services and
   host protection still require separate work and verification.
