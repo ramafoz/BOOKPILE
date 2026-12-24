@@ -462,10 +462,17 @@ def deployed(machine, monkeypatch, request):
                 calendar = activation.INVENTORY["expected_calendar"](m.target, unit[9:-6])
             if m.problem == "calendar":
                 calendar = "unexpected"
+            running = m.problem in ("busy", "orphan", "waiting") and "bookpile-backup.timer" in m.active
+            busy_timer = running and unit == "bookpile-backup.timer"
+            status = "active" if unit in m.active else "inactive"
+            if running and unit == "bookpile-backup.service" and m.problem != "orphan":
+                status = "activating"
+            substate = "running" if busy_timer and m.problem != "waiting" else "waiting"
             return "\n".join(("TimersCalendar={ OnCalendar=" + calendar + " ; }", "LoadState=loaded", "FragmentPath=" + base, "DropInPaths=" + drop,
-                              "NeedDaemonReload=no", "Persistent=yes", "NextElapseUSecRealtime=soon",
+                              "NeedDaemonReload=no", "Persistent=yes", "SubState=" + substate,
+                              "NextElapseUSecRealtime=" + ("infinity" if busy_timer else "soon"),
                               "Unit=" + unit.replace(".timer", ".service"),
-                              "ActiveState=" + ("active" if unit in m.active else "inactive"),
+                              "ActiveState=" + status,
                               "UnitFileState=" + ("enabled" if unit in m.enabled else "disabled")))
         m.calls.append(cmd[1:])
         if cmd[1] == "daemon-reload":
@@ -562,3 +569,17 @@ def test_existing_group_is_kept_and_unsafe_runtime_preserved(machine):
     with pytest.raises(host.Blocked, match="console runtime"):
         host.provision("apply", "staging", m.user)
     assert not m.writes
+
+
+def test_resume_during_running_backup(deployed):
+    m = deployed
+    m.problem = "bookpile-maintenance.timer"
+    with pytest.raises(host.Blocked, match="interrupted"):
+        m.activate("apply")
+    assert "bookpile-backup.timer" in m.active
+    m.problem = "busy"
+    m.activate("apply")
+    assert len(m.active) == 10 and m.calls.count(("start", "bookpile-backup.timer")) == 1
+    for m.problem in ("orphan", "waiting"):
+        with pytest.raises(host.Blocked, match="schedule"):
+            m.activate("inspect")

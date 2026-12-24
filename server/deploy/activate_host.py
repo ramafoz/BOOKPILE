@@ -87,7 +87,7 @@ def application(host, server, target, user):
 
 
 def unit_state(host, unit, drop=False):
-    fields = ("LoadState,ActiveState,UnitFileState,FragmentPath,DropInPaths,"
+    fields = ("LoadState,ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,"
               "NeedDaemonReload,Unit,Persistent,TimersCalendar,NextElapseUSecRealtime")
     raw = host.run("systemctl", "show", "--no-pager", "--property=" + fields, unit)
     data = dict(line.split("=", 1) for line in raw.splitlines() if "=" in line)
@@ -130,8 +130,11 @@ def activation_plan(host, target, user):
                 raise host.Blocked("unexpected existing evidence socket")
         elif (INVENTORY["schedule"](state, unit.removesuffix(".timer"),
                                     INVENTORY["expected_calendar"](target, name)) != "OK"
+              # systemd clears the next deadline while the triggered oneshot runs.
               or (active == "active" and state.get("NextElapseUSecRealtime")
-                  in (None, "", "0", "infinity", "n/a"))):
+                  in (None, "", "0", "infinity", "n/a")
+                  and not (state.get("SubState") == "running"
+                           and job["ActiveState"] in ("activating", "active")))):
             raise host.Blocked(unit + " schedule requires review")
         if enabled == "disabled":
             steps.append(("enable", unit))
