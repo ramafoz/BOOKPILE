@@ -24,7 +24,10 @@ def test_timer_inventory_matches_templates():
 
 @pytest.mark.skipif(not Path("/usr/bin/systemd-analyze").is_file(), reason="requires systemd")
 def test_systemd_normalizes_all_checked_in_calendars():
-    for expression, _ in inv.TIMERS.values():
+    expressions = {calendar for calendar, _ in inv.TIMERS.values()}
+    expressions.update(inv.expected_calendar(target, key)
+                       for target in ("staging", "production") for key in inv.TIMERS)
+    for expression in expressions:
         result = inv.query("/usr/bin/systemd-analyze", "calendar", "--iterations=1", expression)
         assert result and "Normalized form:" in result
         first = inv.next_slot(expression, 1767225601)
@@ -137,7 +140,7 @@ def test_exit_status(state, code):
 
 def test_monitoring_only_escalates_fixed_metadata_queries(monkeypatch, capsys):
     calls = []
-    responses = iter(["8180:0:0", "81a4:0:0", "a180:0:0", "8180:0:7", "PRIVATE_SENTINEL"])
+    responses = iter(["8180:0:0", "81a4:0:0", "a180:0:0", "8180:0:7", "PRIVATE_SENTINEL"] + ["8180:0:0"] * 7)
 
     def query(*args):
         calls.append(args)
@@ -148,12 +151,13 @@ def test_monitoring_only_escalates_fixed_metadata_queries(monkeypatch, capsys):
     assert set(dict(inv.monitoring(False)).values()) == {"UNKNOWN"}
     assert not calls
     checks = list(inv.monitoring(True))
-    assert [state for _, state in checks] == ["OK", "REVIEW", "REVIEW", "REVIEW", "UNKNOWN"]
+    assert [state for _, state in checks] == ["OK", "REVIEW", "REVIEW", "REVIEW", "UNKNOWN"] + ["OK"] * 7
     assert calls == [
         ("/usr/bin/sudo", "-n", "--", "/usr/bin/stat", "--format=%f:%u:%g", "--",
          "/etc/bookpile/healthchecks-" + key + ".curl")
-        for key in ("backup", "maintenance", "operations", "deep-check", "capacity")
-    ]
+        for key in inv.MONITORS
+    ] + [("/usr/bin/sudo", "-n", "--", "/usr/bin/stat", "--format=%f:%u:%g", "--",
+          "/etc/bookpile/raw-evidence-hmac.key")]
     inv.report([("Files", checks)])
     assert "PRIVATE_SENTINEL" not in capsys.readouterr().out
     monkeypatch.setattr(inv, "metadata", lambda *args: "OK")
@@ -224,3 +228,24 @@ def test_pending_requires_a_healthy_timer_before_first_slot(monkeypatch):
         with monkeypatch.context() as patch:
             patch.setitem(target, key, value)
             assert recent() == expected
+
+
+def test_generated_schedules_and_monitor_names_match_inventory():
+    spec = spec_from_file_location("components", DEPLOY / "provision_host.py")
+    installer = module_from_spec(spec)
+    spec.loader.exec_module(installer)
+    assert set(installer.JOBS) == set(inv.TIMERS)
+    assert {p.name for p in DEPLOY.glob("healthchecks-*.curl.example")} == {
+        "healthchecks-" + key + ".curl.example" for key in inv.MONITORS}
+    for target in ("staging", "production"):
+        files = {path: data.decode() for path, _, data in
+                 installer.components(target, SimpleNamespace(name="operator"))}
+        for job in inv.TIMERS:
+            base = "etc/systemd/system/bookpile-" + job
+            timer = files[base + ".timer"].splitlines()
+            assert "OnCalendar=" + inv.expected_calendar(target, job) in timer
+            assert "Unit=bookpile-" + job + ".service" in timer
+            assert "Persistent=true" in timer
+            assert base + ".service" in files
+            if job in installer.PING_JOBS:
+                assert "ExecStartPost=" in files[base + ".service.d/10-healthchecks.conf"]

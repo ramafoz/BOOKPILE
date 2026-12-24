@@ -315,8 +315,9 @@ constitute implementation or authorization to change a host.
   verified on 2026-12-24, including all nine scheduled jobs and automatic
   security updates.
   [Host foundation](server/SERVER_PRODUCTION_RUNBOOK.md#one-time-host-preparation)
-  implemented for simulation. Live provisioning, scheduled services and
-  host protection still require separate work and verification.
+  and [component installation](server/SERVER_PRODUCTION_RUNBOOK.md#inactive-host-components)
+  tested in simulation. Group activation, host protection and live
+  provisioning remain unverified.
 - [ ] 2. Verify independent data, credentials and provider permissions,
   including denial from staging, Local, CI and tests.
 

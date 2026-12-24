@@ -44,6 +44,8 @@ def machine(tmp_path, monkeypatch):
             return " ".join(grants)
         if args[0] == "getent":
             return ""
+        if args[:2] in (("systemctl", "list-units"), ("systemctl", "list-unit-files")):
+            return ""
         if args[:2] == ("systemctl", "is-enabled"):
             return "enabled" if args[-1] in active else "disabled"
         if args[:2] == ("systemctl", "is-active"):
@@ -77,6 +79,7 @@ def machine(tmp_path, monkeypatch):
         if step.kind == "MKDIR":
             path, mode, uid, gid = step.args
             assert path.is_relative_to(tmp_path) and path not in files
+            path.mkdir(parents=True, exist_ok=True)
             files[path] = entry(mode, uid, gid)
             writes.append("MKDIR")
         else:
@@ -254,3 +257,106 @@ def test_private_configuration_is_never_read_or_replaced(machine, monkeypatch):
     with pytest.raises(host.Blocked, match="opposite"):
         host.plan("staging", machine.user)
     assert not machine.writes
+
+
+def foundation(m, target, monkeypatch):
+    for name in ("usr", "usr/local", "etc/systemd", "etc/systemd/system"):
+        m.files[host.ROOT / name] = entry()
+    replies = iter(["fixture", "PROVISION " + target.upper(), "COMPONENTS " + target.upper()])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(replies))
+    host.provision("apply", target, m.user)
+    m.writes.clear()
+    m.commands.clear()
+
+
+@pytest.mark.parametrize("target", ["production", "staging"])
+def test_components_simulation_and_repeat(machine, target, monkeypatch):
+    m = machine
+    foundation(m, target, monkeypatch)
+    for mode in ("inspect", "plan"):
+        host.provision(mode, target, m.user, "components")
+    assert not m.writes
+    host.provision("apply", target, m.user, "components")
+    assert m.writes.count("CREATE") == 35
+    assert all(c[1] in ("list-units", "list-unit-files") for c in m.commands)
+    m.writes.clear()
+    host.provision("apply", target, m.user, "components")
+    assert not m.writes
+    checkout = "/home/operator/b" if target == "staging" else "/opt/bookpile"
+    other = ".env.production" if target == "staging" else ".env.staging"
+    backup = ".env.staging.backup" if target == "staging" else ".env.backup"
+    for path, mode, content in host.components(target, m.user):
+        dest = host.ROOT / path
+        assert m.files[dest].st_mode == stat.S_IFREG | mode
+        text = dest.read_text()
+        assert other not in text and "/home/bookpileadmin/" not in text
+        assert "\r" not in content.decode()
+        if path.endswith(".py") or text.startswith("#!/usr/bin/env python"):
+            compile(text, path, "exec")
+        if path.endswith(".service"):
+            assert len([line for line in text.splitlines() if line.startswith("ExecStart=")]) == 1
+        if "WorkingDirectory=" in text:
+            assert "WorkingDirectory=" + checkout + "\n" in text
+        if path.endswith(("backup.service", "backup-check.service")):
+            assert f"Environment=BOOKPILE_BACKUP_ENV_FILE={checkout}/server/{backup}" in text.splitlines()
+        if path.endswith(("maintenance.service", "operations-check.service", "deep-check.service")):
+            assert f"BOOKPILE_RUNTIME_ENV_FILE={checkout}/server/.env.{target}.runtime" in text
+        if path.endswith("bookpile-admin-audit-verifier"):
+            assert checkout in text and f"server/.env.{target}" in text
+        if path.endswith("bookpile-defensive-metrics"):
+            assert f"server/.env.{target}" in text
+
+
+@pytest.mark.parametrize("conflict", ["missing", "wrong", "parent", "file", "override",
+                                      "active", "enabled", "confirmation"])
+def test_components_block_before_first_write(machine, monkeypatch, capsys, conflict):
+    m = machine
+    foundation(m, "production", monkeypatch)
+    marker = host.ROOT / host.MARKER
+    if conflict == "missing":
+        del m.files[marker]
+    elif conflict == "wrong":
+        marker.write_bytes(b"staging\n")
+    elif conflict == "parent":
+        m.files[host.ROOT / "usr/local/libexec"] = entry(kind=stat.S_IFLNK)
+    elif conflict == "file":
+        dest = host.ROOT / "etc/systemd/journald.conf.d/60-bookpile-retention.conf"
+        dest.parent.mkdir(parents=True)
+        dest.write_text("PRIVATE_SENTINEL")
+        m.files[dest] = entry(0o644, kind=stat.S_IFREG, size=16)
+    elif conflict == "override":
+        dest = host.ROOT / "etc/systemd/system/bookpile-maintenance.service.d"
+        dest.mkdir(parents=True)
+        m.files[dest] = entry()
+        (dest / "custom.conf").write_text("PRIVATE_SENTINEL")
+    elif conflict in ("active", "enabled"):
+        def state(*cmd):
+            if cmd[1] == "list-units":
+                return "PRIVATE_SENTINEL active" if conflict == "active" else ""
+            return "bookpile-backup.timer enabled enabled"
+        monkeypatch.setattr(host, "run", state)
+    else:
+        monkeypatch.setattr("builtins.input", lambda _: "COMPONENTS STAGING")
+    with pytest.raises(host.Blocked) as error:
+        host.provision("apply", "production", m.user, "components")
+    assert not m.writes
+    assert "PRIVATE_SENTINEL" not in str(error.value) + capsys.readouterr().out
+
+
+def test_component_retry_preserves_installed_files(machine, monkeypatch):
+    m = machine
+    foundation(m, "staging", monkeypatch)
+    execute = host.execute
+
+    def interrupt(step):
+        if step.label.endswith("backup.timer"):
+            raise OSError("interrupted")
+        execute(step)
+
+    monkeypatch.setattr(host, "execute", interrupt)
+    with pytest.raises(OSError):
+        host.provision("apply", "staging", m.user, "components")
+    monkeypatch.setattr(host, "execute", execute)
+    monkeypatch.setattr("builtins.input", lambda _: "COMPONENTS STAGING")
+    host.provision("apply", "staging", m.user, "components")
+    assert m.writes.count("CREATE") == 35

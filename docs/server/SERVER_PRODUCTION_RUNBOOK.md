@@ -38,8 +38,8 @@ For the optional privileged pass, first authenticate with `sudo -v` in the
 same terminal, then repeat with `--sudo`. Keep Python unprivileged. The
 only elevated queries use non-interactive sudo for sshd -T, Fail2ban
 status, nft list tables and, when unprivileged metadata is unavailable,
-GNU stat on five fixed Healthchecks files (backup, maintenance, operations,
-deep-check and capacity). Check regular files without following the final
+GNU stat on eleven fixed Healthchecks files (five operational, two audit
+and four defensive) and the evidence key. Check regular files without following the final
 symlink, owner and group root, mode 0600. Normal sudo authentication and audit records
 may result. Do not grant passwordless access. No privileged Docker fallback,
 provider calls, job execution, secret file reads or configuration writes.
@@ -51,7 +51,7 @@ command output or credentials. Production requires separate authorization.
 | Base | `provision-ubuntu-host.sh` requires Ubuntu 24.04, system Python and an existing trusted operator. See [host preparation](#one-time-host-preparation) for planning and first-install behavior. Verify SSH separately. |
 | Application | Compose supplies PostgreSQL, API, mail worker, Caddy/web and the separate administration profile. Check running services and published bindings. Migration, maintenance, backup, verifier and role provisioning are jobs. They need no permanent running container. Python application dependencies, PostgreSQL backup clients and the frontend build belong in images. |
 | Host integration | Compare operator-owned private files, root-installed helpers, monitoring files, audit runtime directory and tmpfiles rule, console socket, console health directory, journal policy file and UID 10001 Caddy logs against the [operations runbook](SERVER_OPERATIONS_AND_SECURITY.md). Separate edge installers handle Fail2ban and nftables. |
-| Scheduling | Compare all nine timer templates under `server/deploy/systemd` with effective loaded timers, calendar, persistence, service target, checkout and direct Compose environment arguments where applicable. Templates mix checkout paths and environment names. Review differences before reusing them. |
+| Scheduling | Compare all nine timer templates under `server/deploy/systemd` with effective loaded timers, calendar, persistence, service target, checkout and direct Compose environment arguments where applicable. Use the rendered units for the target. Staging also accepts the original local-time calendars on a UTC host. |
 | Host services | Count failed `bookpile-*` units, including individual socket service instances, without printing identifiers. For both APT timers check enabled and active state, matching service and a scheduled next run. This does not establish package selection or installation. |
 
 Use `OK` for the named check only. Package versions are abbreviated numeric
@@ -207,6 +207,77 @@ An empty host will still lack application services and secrets.
 Keep monitoring and encrypted daily backups in both environments with
 independent credentials and checks. Reserve the external availability
 monitor for production as specified in [ADR 0019](../adr/0019-server-private-beta-architecture.md).
+
+### Inactive host components
+
+Use the same trusted, reviewed source tree as the foundation, including
+`server/deploy/` and `server/src/bookpile_server/console_health.py`.
+The default phase remains `foundation`. The separate `components` phase
+requires the matching permanent marker, checkout and foundation layout.
+Never bind an existing host just to compare it. For an unbound staging host,
+use the [read-only inventory](#targeted-host-inventory) first. Compare
+existing files independently before authorizing any changes.
+
+After host-specific approval, inspect and preview from the trusted tree.
+These examples target staging. For production select `--target production`
+only after independently verifying the destination.
+
+```bash
+sudo bash server/deploy/provision-ubuntu-host.sh --phase components --target staging --operator "$(id -un)" --inspect
+```
+
+```bash
+sudo bash server/deploy/provision-ubuntu-host.sh --phase components --target staging --operator "$(id -un)" --plan
+```
+
+For a separately authorized installation, replace `--plan` with `--apply`
+and type `COMPONENTS STAGING` or `COMPONENTS PRODUCTION` at the terminal.
+The installer rechecks the plan before writing. It creates missing files
+exclusively and retains exact matches. A conflicting file, unsafe parent,
+unexpected unit-specific override or active/enabled BOOKPILE installation
+requiring changes stops the installation for review. Do not disable running
+jobs or remove custom settings to make the plan pass. Installation is not
+atomic. After interruption inspect again, preserve partial files and review
+differences before any authorized retry.
+
+| Root-owned files | Installation |
+|---|---|
+| 9 helpers, 0755 | Audit bridge and verifier, defensive collector and alerts, capacity check, health publisher, evidence handler, bounded access command and validator under `/usr/local`. |
+| 20 units, 0644 | Nine service/timer pairs and the console evidence socket and service template under `/etc/systemd/system`. |
+| 5 drop-ins, 0644 | Success signals for backup creation, maintenance, operations, deep checks and capacity. |
+| 1 journal policy, 0644 | Retention settings under `/etc/systemd/journald.conf.d`. A later journal start or restart can pick up the policy. |
+
+The installer leaves service activation, daemon reloads, package changes,
+group creation, firewall rules and secrets alone. It does not start Docker
+jobs or contact monitors. A successful file check does not establish service
+readiness. Compare the inventory with the intended phase. Inactive timers,
+missing private files and an absent socket are expected before activation.
+
+| Daily timer (UTC) | Staging | Production |
+|---|---|---|
+| Backup | 02:17 | 07:17 |
+| Audit retention | 03:37 | 08:37 |
+| Deep check | 04:05 | 09:05 |
+
+Production shifts the daily start times by five hours, preserving the
+relative spacing and existing jitter. This reduces simultaneous load but
+does not guarantee that long jobs finish before the next start. Keep the
+hourly and quarter-hourly frequencies. Match external schedules and grace
+periods to each environment before activation.
+
+The staging checkout uses the selected operator's home plus `/b`, with
+`.env.staging`, `.env.staging.runtime` and `.env.staging.backup` under
+`server/`. Production uses `/opt/bookpile`, `.env.production`,
+`.env.production.runtime` and `.env.backup`. Configure the separate audit
+files and isolated provider credentials through the existing private setup.
+
+Before separately authorized group activation, verify the approved checkout,
+Compose images, database, private settings, audit writer, dedicated socket
+group 10001, evidence key, monitor configuration and provider quotas.
+Follow the [operations procedures](SERVER_OPERATIONS_AND_SECURITY.md)
+and [evidence access policy](../LOG_RETENTION_AND_INVESTIGATION_POLICY.md).
+Do not enable timers as an installation test. Persistent timers may run
+missed jobs immediately. No activation command is implemented in this phase.
 
 ### Separate application configuration
 
