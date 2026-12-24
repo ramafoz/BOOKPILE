@@ -23,7 +23,10 @@ TIMERS = {
     "admin-audit-verifier": ("*-*-* *:09/15:00 UTC", 35),
     "admin-audit-retention": ("*-*-* 03:37:00 UTC", 26 * 60),
 }
-MONITORS = ("backup", "maintenance", "operations", "deep-check", "capacity")
+PRODUCTION_DAILY = {"backup": "07:17", "admin-audit-retention": "08:37", "deep-check": "09:05"}
+MONITORS = ("backup", "maintenance", "operations", "deep-check", "capacity",
+            "admin-audit-open", "admin-audit-recovery", "defensive-warning-open",
+            "defensive-warning-recovery", "defensive-critical-open", "defensive-critical-recovery")
 PRIVILEGED = {
     "SSH": ("/usr/sbin/sshd", "-T"),
     "jails": ("/usr/bin/fail2ban-client", "status"),
@@ -126,13 +129,25 @@ def awaiting_first_run(timer, job, calendar):
     return bool(first and first == next_slot(calendar, int(now)))
 
 
+def expected_calendar(target, key):
+    if target == "production" and key in PRODUCTION_DAILY:
+        return f"*-*-* {PRODUCTION_DAILY[key]}:00 UTC"
+    return TIMERS[key][0].removesuffix(" UTC") + " UTC"
+
+
 def jobs(target):
-    for key, (calendar, minutes) in TIMERS.items():
+    for key, (legacy, minutes) in TIMERS.items():
+        calendar = expected_calendar(target, key)
         name = "bookpile-" + key
         timer = properties(name + ".timer",
                            "UnitFileState,TimersCalendar,Persistent,Unit,LastTriggerUSecMonotonic")
         state = unit_state(timer)
         timing = schedule(timer, name, calendar)
+        # Legacy staging templates used local time on a UTC host.
+        if (target == "staging" and timing == "REVIEW" and calendar != legacy
+                and query("/usr/bin/timedatectl", "show", "-p", "Timezone", "--value")
+                in ("UTC", "Etc/UTC")):
+            timing = schedule(timer, name, legacy)
         yield key + " timer", state
         yield key + " schedule", timing
         job = properties(name + ".service",
@@ -158,8 +173,11 @@ def verdict(raw, ok):
 
 
 def monitoring(privileged):
-    for key in MONITORS:
-        path = Path("/etc/bookpile") / ("healthchecks-" + key + ".curl")
+    configs = [(key + " monitoring configuration", "healthchecks-" + key + ".curl")
+               for key in MONITORS]
+    configs.append(("evidence key metadata", "raw-evidence-hmac.key"))
+    for label, filename in configs:
+        path = Path("/etc/bookpile") / filename
         state = metadata(path, stat.S_ISREG, 0o600, 0, 0)
         if privileged and state == "UNKNOWN":
             # GNU stat defaults to lstat. %f includes the file type and special bits.
@@ -169,7 +187,7 @@ def monitoring(privileged):
                 mode, uid, gid = raw.split(":")
                 ok = int(mode, 16) == (stat.S_IFREG | 0o600) and uid == gid == "0"
                 state = verdict(raw, ok)
-        yield key + " monitoring configuration", state
+        yield label, state
 
 
 def files(target, privileged):
@@ -190,7 +208,8 @@ def files(target, privileged):
          stat.S_ISREG, 0o644, 0, 0),
     ):
         yield label, metadata(Path(path), kind, mode, uid, gid)
-    for helper in ("sbin/bookpile-admin-audit", "sbin/bookpile-admin-audit-verifier",
+    for helper in ("sbin/bookpile-raw-evidence-access", "libexec/bookpile/validate-caddy-defensive-log",
+                   "sbin/bookpile-admin-audit", "sbin/bookpile-admin-audit-verifier",
                    "sbin/bookpile-defensive-metrics", "sbin/bookpile-defensive-alerts",
                    "sbin/bookpile-host-capacity-check", "libexec/bookpile-console-health.py",
                    "libexec/bookpile/bookpile-console-evidence.py"):

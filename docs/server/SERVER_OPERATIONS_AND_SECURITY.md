@@ -1,5 +1,12 @@
 # BOOKPILE Server operations and security boundary
 
+For new host preparation use the [inactive component installer](SERVER_PRODUCTION_RUNBOOK.md#inactive-host-components).
+The manual procedures below describe individual integrations and existing
+installations. Keep the generated checkout paths and environment-specific
+UTC schedules when comparing them. The 02:17 backup and 04:05 deep check
+are staging times. Check production monitoring against the rendered timers
+before activation. Installation alone does not authorize service changes.
+
 ## Dependency review 2026-12-23
 
 **Staging acceptance at `55ae7bd` (#229).** The operator confirmed a

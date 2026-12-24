@@ -1,4 +1,4 @@
-"""Ubuntu host foundation only. No application deployment or secret generation."""
+"""Ubuntu host foundation and inactive component installation. No application deployment or secret generation."""
 
 import argparse
 from dataclasses import dataclass
@@ -197,10 +197,124 @@ def package_steps(user):
         yield Step("GRANT", "operator Docker access (root-equivalent)", (user.name,))
 
 
-def plan(target, user):
+JOBS = ("backup", "backup-check", "maintenance", "operations-check", "deep-check",
+        "host-capacity-check", "defensive-metrics", "admin-audit-verifier",
+        "admin-audit-retention")
+PING_JOBS = {"backup": "backup", "maintenance": "maintenance", "deep-check": "deep-check",
+             "operations-check": "operations-check", "host-capacity-check": "host-capacity"}
+PRODUCTION_TIMES = {"backup": "07:17", "admin-audit-retention": "08:37", "deep-check": "09:05"}
+HELPERS = {
+    "sbin/bookpile-admin-audit": "deploy/bookpile-admin-audit",
+    "sbin/bookpile-admin-audit-verifier": "deploy/run-admin-audit-verifier.py",
+    "sbin/bookpile-defensive-metrics": "deploy/collect-defensive-metrics.py",
+    "sbin/bookpile-defensive-alerts": "deploy/evaluate-defensive-alerts.py",
+    "sbin/bookpile-host-capacity-check": "deploy/check-host-capacity.sh",
+    "sbin/bookpile-raw-evidence-access": "deploy/bookpile-raw-evidence-access.py",
+    "libexec/bookpile/validate-caddy-defensive-log": "deploy/validate-caddy-defensive-log.py",
+    "libexec/bookpile/bookpile-console-evidence.py": "deploy/bookpile-console-evidence.py",
+    "libexec/bookpile-console-health.py": "src/bookpile_server/console_health.py",
+}
+
+
+def source_text(relative):
+    path = SERVER / relative
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise Blocked("invalid component source")
+    return path.read_text(encoding="utf-8")
+
+
+def components(target, user):
+    checkout = f"/home/{user.name}/b" if target == "staging" else "/opt/bookpile"
+
+    def render(text):
+        for old in ("/home/bookpileadmin/b", "/opt/bookpile"):
+            text = text.replace(old, checkout)
+        return re.sub(r"\.env\.(staging|production)\b", ".env." + target, text)
+
+    for dest, source in HELPERS.items():
+        text = source_text(source)
+        if source.endswith(("run-admin-audit-verifier.py", "collect-defensive-metrics.py")):
+            text = render(text)
+        yield "usr/local/" + dest, 0o755, text.encode()
+
+    units = "etc/systemd/system/bookpile-"
+
+    def template(name):
+        return source_text("deploy/systemd/bookpile-" + name + ".example")
+
+    for job in JOBS:
+        service = render(template(job + ".service"))
+        if job in ("backup", "backup-check"):
+            backup = ".env.staging.backup" if target == "staging" else ".env.backup"
+            setting = f"Environment=BOOKPILE_BACKUP_ENV_FILE={checkout}/server/{backup}"
+            service = service.replace("ExecStart=", setting + "\nExecStart=")
+        yield units + job + ".service", 0o644, service.encode()
+        timer = template(job + ".timer")
+        match = re.search(r"^OnCalendar=(.+)$", timer, re.M)
+        if not match:
+            raise Blocked("missing timer schedule")
+        calendar = match[1].removesuffix(" UTC")
+        if target == "production" and job in PRODUCTION_TIMES:
+            calendar = f"*-*-* {PRODUCTION_TIMES[job]}:00"
+        timer = timer[:match.start(1)] + calendar + " UTC" + timer[match.end(1):]
+        yield units + job + ".timer", 0o644, timer.encode()
+        if job in PING_JOBS:
+            drop = template(PING_JOBS[job] + "-healthchecks.conf")
+            yield units + job + ".service.d/10-healthchecks.conf", 0o644, drop.encode()
+    for name in ("console-evidence.socket", "console-evidence@.service"):
+        yield units + name, 0o644, template(name).encode()
+    policy = "60-bookpile-retention.conf"
+    yield "etc/systemd/journald.conf.d/" + policy, 0o644, source_text(
+        "deploy/journald/" + policy + ".example").encode()
+
+
+def component_plan(target, user):
+    # A missing marker must never be created implicitly by this phase.
+    if any(step.kind != "KEEP" for step in layout(target, user)):
+        raise Blocked("inspect and complete the host foundation first")
+    files = [(ROOT / path, mode, data) for path, mode, data in components(target, user)]
+    directories = set()
+    for path, _, _ in files:
+        for parent in path.parents:
+            if parent == ROOT:
+                break
+            directories.add(parent)
+    actions = []
+    for path in sorted(directories, key=lambda p: (len(p.parts), p)):
+        if info(path):
+            trusted_directory(path)
+        else:
+            actions.append(directory(path.name, path, 0o755))
+    units = ROOT / "etc/systemd/system"
+    expected = {path for path, _, _ in files}
+    for path, mode, content in files:
+        if path.parent == units:
+            overrides = units / (path.name + ".d")
+            if info(overrides):
+                trusted_directory(overrides)
+                if any(child not in expected for child in overrides.iterdir()):
+                    raise Blocked(path.name + " has extra configuration; preserved")
+        actions.append(file_step(path.relative_to(ROOT).as_posix(), path, mode, content))
+    if any(step.kind != "KEEP" for step in actions):
+        # Even adding a missing helper can change an already running installation.
+        active = run("systemctl", "list-units", "--no-legend", "--no-pager", "--plain",
+                     "--state=active,activating,deactivating,reloading,failed", "bookpile-*")
+        enabled = run("systemctl", "list-unit-files", "--no-legend", "--no-pager",
+                      "bookpile-*")
+        if active or any(len(row.split()) < 2 or row.split()[1] not in ("disabled", "static")
+                         for row in enabled.splitlines()):
+            raise Blocked("existing BOOKPILE units require separate review")
+        if any(next(units.glob(pattern), None) for pattern in ("*.wants/bookpile-*", "*.requires/bookpile-*")):
+            raise Blocked("existing BOOKPILE activation link; preserved")
+    return actions
+
+
+def plan(target, user, phase="foundation"):
     release = (ROOT / "etc/os-release").read_text().splitlines()
     if "ID=ubuntu" not in release or "VERSION_CODENAME=noble" not in release:
         raise Blocked("requires Ubuntu 24.04")
+    if phase == "components":
+        return component_plan(target, user)
     return [*layout(target, user), *package_steps(user)]
 
 
@@ -247,9 +361,12 @@ def execute(step):
         raise Blocked("unexpected action")
 
 
-def provision(mode, target, user):
-    print("BOOKPILE", target.upper(), mode.upper())
-    steps = plan(target, user)
+def provision(mode, target, user, phase="foundation"):
+    def current_plan():
+        return plan(target, user, phase)
+
+    print("BOOKPILE", target.upper(), phase.upper(), mode.upper())
+    steps = current_plan()
     changes = [step for step in steps if step.kind != "KEEP"]
     for step in steps:
         action = "ABSENT" if mode == "inspect" and step.kind != "KEEP" else step.kind
@@ -264,16 +381,19 @@ def provision(mode, target, user):
         answer = input("First binding: enter the independently verified hostname: ")
         if not answer or answer != socket.gethostname():
             raise Blocked("host not confirmed")
-    confirmation = "PROVISION " + target.upper()
+    confirmation = ("COMPONENTS " if phase == "components" else "PROVISION ") + target.upper()
     if input(f"Type {confirmation} to apply: ") != confirmation:
         raise Blocked("environment not confirmed")
-    if plan(target, user) != steps:
+    if current_plan() != steps:
         raise Blocked("plan changed; inspect again")
     for step in changes:
         print("Applying:", step.label, flush=True)
         execute(step)
-    if any(step.kind != "KEEP" for step in plan(target, user)):
+    if any(step.kind != "KEEP" for step in current_plan()):
         raise Blocked("post-install verification incomplete")
+    if phase == "components":
+        print("Component files verified. Activation is separate.")
+        return
     run("/usr/bin/docker", "--host=unix:///var/run/docker.sock", "version", "--format", "{{.Server.Version}}")
     run("/usr/bin/docker", "compose", "version")
     print("Foundation verified. Reconnect before using newly granted Docker access.")
@@ -281,6 +401,7 @@ def provision(mode, target, user):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--phase", choices=("foundation", "components"), default="foundation")
     parser.add_argument("--target", choices=("staging", "production"), required=True)
     parser.add_argument("--operator", required=True, help="existing trusted Linux login")
     modes = parser.add_mutually_exclusive_group()
@@ -290,7 +411,7 @@ def main():
     if sys.platform != "linux" or os.geteuid() != 0:
         raise Blocked("use sudo on the reviewed Ubuntu host")
     os.umask(0o077)
-    provision(args.mode or "inspect", args.target, operator(args.operator))
+    provision(args.mode or "inspect", args.target, operator(args.operator), args.phase)
 
 
 if __name__ == "__main__":
