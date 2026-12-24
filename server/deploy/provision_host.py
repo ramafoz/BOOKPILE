@@ -1,4 +1,4 @@
-"""Ubuntu host foundation and inactive component installation. No application deployment or secret generation."""
+"""Ubuntu host foundation and controlled component activation. No application deployment or secret generation."""
 
 import argparse
 from dataclasses import dataclass
@@ -102,6 +102,33 @@ def directory(label, path, mode, uid=0, gid=0):
     return Step("KEEP", label)
 
 
+EVIDENCE_GROUP = "bookpile-console-evidence"
+
+
+def evidence_group():
+    # Reject both explicit memberships and primary GIDs. Never repurpose a
+    # numeric identity already held by a local login or another group.
+    accounts = run("getent", "passwd").splitlines()
+    groups = run("getent", "group").splitlines()
+    if not accounts or not groups:
+        raise Blocked("host identities unavailable")
+    for row in accounts:
+        fields = row.split(":")
+        if len(fields) != 7 or "10001" in fields[2:4]:
+            raise Blocked("host account conflicts with container identity")
+    found = False
+    for row in groups:
+        fields = row.split(":")
+        if len(fields) != 4:
+            raise Blocked("host group information unavailable")
+        name, _, gid, members = fields
+        if name == EVIDENCE_GROUP or gid == "10001":
+            if found or name != EVIDENCE_GROUP or gid != "10001" or members:
+                raise Blocked("console group conflict; preserved")
+            found = True
+    return Step("KEEP" if found else "GROUP", "dedicated console group")
+
+
 def layout(target, user):
     for parent in ("etc", "home", "opt", "run", "var", "var/log", "var/lib", "etc/tmpfiles.d"):
         trusted_directory(ROOT / parent)
@@ -127,6 +154,10 @@ def layout(target, user):
     yield directory("Caddy logs", ROOT / "var/log/bookpile", 0o700, 10001, 10001)
     yield directory("host state", ROOT / "var/lib/bookpile", 0o755)
     yield directory("console health", ROOT / "var/lib/bookpile/console-health", 0o755)
+    yield evidence_group()
+    yield directory("console runtime", ROOT / "run/bookpile-console-evidence", 0o755)
+    yield file_step("console boot policy", ROOT / "etc/tmpfiles.d/bookpile-console-evidence.conf",
+                    0o644, b"d /run/bookpile-console-evidence 0755 root root -\n")
     yield directory("audit runtime", ROOT / "run/bookpile-admin-audit", 0o700, 10001, 10001)
     yield file_step("audit boot policy", ROOT / "etc/tmpfiles.d/bookpile-admin-audit.conf",
                     0o644, (SERVER / "deploy/tmpfiles.d/bookpile-admin-audit.conf").read_bytes())
@@ -315,6 +346,8 @@ def plan(target, user, phase="foundation"):
         raise Blocked("requires Ubuntu 24.04")
     if phase == "components":
         return component_plan(target, user)
+    if phase != "foundation":
+        raise Blocked("unexpected installation phase")
     return [*layout(target, user), *package_steps(user)]
 
 
@@ -335,6 +368,10 @@ def execute(step):
             os.fchown(fd, uid, gid)
         finally:
             os.close(fd)
+    elif step.kind == "GROUP":
+        run("groupadd", "--gid", "10001", EVIDENCE_GROUP)
+        if evidence_group().kind != "KEEP":
+            raise Blocked("console group verification failed")
     elif step.kind == "CREATE":
         create_file(*step.args)
     elif step.kind == "REPOSITORY":
@@ -378,6 +415,10 @@ def provision(mode, target, user, phase="foundation"):
     if not sys.stdin.isatty():
         raise Blocked("interactive terminal required")
     if any(step.label == "environment marker" for step in changes):
+        checkout = user.home / "b" if target == "staging" else ROOT / "opt/bookpile"
+        if (info(checkout / "server") or run("systemctl", "list-unit-files", "--no-legend",
+                                              "--no-pager", "bookpile-*")):
+            raise Blocked("existing host requires separate adoption review")
         answer = input("First binding: enter the independently verified hostname: ")
         if not answer or answer != socket.gethostname():
             raise Blocked("host not confirmed")
@@ -401,7 +442,7 @@ def provision(mode, target, user, phase="foundation"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--phase", choices=("foundation", "components"), default="foundation")
+    parser.add_argument("--phase", choices=("foundation", "components", "activation"), default="foundation")
     parser.add_argument("--target", choices=("staging", "production"), required=True)
     parser.add_argument("--operator", required=True, help="existing trusted Linux login")
     modes = parser.add_mutually_exclusive_group()
@@ -411,7 +452,15 @@ def main():
     if sys.platform != "linux" or os.geteuid() != 0:
         raise Blocked("use sudo on the reviewed Ubuntu host")
     os.umask(0o077)
-    provision(args.mode or "inspect", args.target, operator(args.operator), args.phase)
+    mode = args.mode or "inspect"
+    user = operator(args.operator)
+    if args.phase == "activation":
+        # Load only adjacent files from the independently reviewed installer.
+        import runpy
+        activation = runpy.run_path(str(SERVER / "deploy/activate_host.py"))
+        activation["activate"](sys.modules[__name__], mode, args.target, user)
+    else:
+        provision(mode, args.target, user, args.phase)
 
 
 if __name__ == "__main__":

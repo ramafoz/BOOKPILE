@@ -314,10 +314,10 @@ constitute implementation or authorization to change a host.
   [Staging inventory and restart](server/SERVER_PRODUCTION_RUNBOOK.md#staging-inventory-and-restart-2026-12-23)
   verified on 2026-12-24, including all nine scheduled jobs and automatic
   security updates.
-  [Host foundation](server/SERVER_PRODUCTION_RUNBOOK.md#one-time-host-preparation)
-  and [component installation](server/SERVER_PRODUCTION_RUNBOOK.md#inactive-host-components)
-  tested in simulation. Group activation, host protection and live
-  provisioning remain unverified.
+  [Host foundation](server/SERVER_PRODUCTION_RUNBOOK.md#one-time-host-preparation),
+  [component installation](server/SERVER_PRODUCTION_RUNBOOK.md#inactive-host-components)
+  and [group activation](server/SERVER_PRODUCTION_RUNBOOK.md#controlled-host-activation)
+  tested in simulation. Host protection and live provisioning remain unverified.
 - [ ] 2. Verify independent data, credentials and provider permissions,
   including denial from staging, Local, CI and tests.
 

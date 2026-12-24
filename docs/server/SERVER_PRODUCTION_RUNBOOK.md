@@ -153,7 +153,7 @@ Use one reviewed installer for both environments. Before any real use, inspect
 the VPS independently, confirm the SSH destination and provider recovery
 access, and obtain explicit authorization for that host and operation.
 Use a trusted, verified copy of the approved revision including the Python
-helper, tmpfiles policy and tracked example files. Keep it separate from an
+helpers, inventory, tmpfiles policy and tracked example files. Keep it separate from an
 empty destination on first install. Never run privileged code from an
 untrusted or shared writable checkout. The installer does not fetch the
 repository or install Ubuntu. It requires Noble, system Python 3, sudo,
@@ -180,7 +180,7 @@ sudo bash server/deploy/provision-ubuntu-host.sh --target staging --operator "$(
 | Identity | Create root-only `/etc/bookpile/host-environment` (0600) after confirming the independently verified hostname and typing `PROVISION STAGING` or `PROVISION PRODUCTION`. A conflicting marker or opposite checkout blocks the plan. |
 | Checkout | Preserve staging at the operator's `~/b`. Use `/opt/bookpile` for production. Create missing directories as the operator (0750). Existing checkout and home must be owned by the operator without group or other write access. |
 | Private settings | Create root-only `/etc/bookpile` and `templates` (0700), with target-specific and shared example files (0600). Existing live settings remain untouched. Generate no credentials. |
-| Host integration | Prepare Caddy logs and audit runtime directories as 10001:10001 (0700), the audit tmpfiles rule and root-owned console health directory. Socket activation, timer installation, SSH changes, firewall and alert configuration are separate. |
+| Host integration | Prepare Caddy logs and audit runtime directories as 10001:10001 (0700), the audit tmpfiles rule and root-owned console health directory. Reserve the empty console group at GID 10001 and create the root-owned console runtime directory (0755) and boot policy before Docker mounts it. Socket activation, timer installation, SSH changes, firewall and alert configuration are separate. |
 | Packages | Install missing certificates, curl, Git, GnuPG and unattended upgrades. For a fresh Docker installation add the official Ubuntu key and signed APT source, Engine, CLI, containerd, Buildx and Compose. Enable newly installed services. Grant root-equivalent Docker access only to the explicitly selected trusted operator on fresh installation. |
 
 Review the listed actions before authorized application. On an existing
@@ -277,7 +277,73 @@ group 10001, evidence key, monitor configuration and provider quotas.
 Follow the [operations procedures](SERVER_OPERATIONS_AND_SECURITY.md)
 and [evidence access policy](../LOG_RETENTION_AND_INVESTIGATION_POLICY.md).
 Do not enable timers as an installation test. Persistent timers may run
-missed jobs immediately. No activation command is implemented in this phase.
+missed jobs immediately. Use the separate [activation phase](#controlled-host-activation) only after deployment.
+
+### Controlled host activation
+
+**Order:** prepare the foundation and inactive components, configure secrets,
+deploy the approved application separately, then inspect activation. A host
+with an existing server checkout or BOOKPILE units and no environment marker
+requires a separate adoption review. Keep using the read-only inventory on
+such hosts. Do not copy markers, activation records or secrets between hosts.
+
+The foundation reserves the dedicated empty `bookpile-console-evidence`
+group (GID 10001) only when free. It rejects conflicting groups, members
+and host accounts using UID or primary GID 10001. The socket directory
+`/run/bookpile-console-evidence` must exist before the first deployment.
+The tmpfiles rule recreates it on boot. The API mounts that directory
+read-only. Socket activation leaves the application feature setting alone.
+
+Use the reviewed installer source, including `activate_host.py` and
+`host-inventory.py`. The examples show staging syntax for a newly prepared
+host. Use the independently verified target and obtain separate operator
+authorization for each real operation.
+
+```bash
+sudo bash server/deploy/provision-ubuntu-host.sh --phase activation --target staging --operator "$(id -un)" --inspect
+```
+
+```bash
+sudo bash server/deploy/provision-ubuntu-host.sh --phase activation --target staging --operator "$(id -un)" --plan
+```
+
+Both modes check the existing foundation, exact component files and loaded
+systemd definitions, including service overrides and timer calendars.
+The complete set of private files is mandatory. The installer checks metadata
+and nonzero sizes, including eleven monitoring configurations and a minimum
+32-byte evidence key. Compose resolves configuration as the operator for
+local image inspection. No private contents or image references are printed.
+Check provider permissions, quotas, destinations and delivery separately.
+
+The five permanent containers must match the checkout. The installer checks
+the audit socket, API bind mount and Docker health, including the configured
+API readiness probe for database and private objects. This uses the latest
+Docker health state. It does not force a backup, send a test message, fetch
+an image or exercise external monitors. A fresh deployment may need time
+before all checks pass.
+
+**Activation has immediate operational consequences.** With explicit
+authorization replace `--plan` with `--apply`. Review the listed operations
+and type `ACTIVATE STAGING` or `ACTIVATE PRODUCTION`. The installer rechecks
+the plan, reloads systemd definitions and verifies the loaded state again.
+This reload is host-wide. Avoid concurrent service changes. It records
+the start under `/etc/bookpile/activation-started` (root-only, 0600), then
+enables and starts the socket before the nine timers. Persistent timers
+can trigger real maintenance, retention, backup or alerts immediately.
+Only timers and the socket are targeted. No service is invoked directly.
+
+On interruption, leave running units and the activation record intact.
+Inspect again. If a unit failed, the environment changed or an unexpected
+override exists, investigate before retrying. An enabled or running unit
+without the matching record requires separate review. A new approved apply
+and confirmation resume remaining work, including enabled but inactive
+units. A matching active installation needs no changes. Never disable a
+timer automatically or interrupt an in-flight job to undo partial activation.
+
+Verify activation separately from job outcomes. Re-run the
+[host inventory](#targeted-host-inventory) after the scheduled windows.
+Record current-boot successes and review any failed, missing or overdue
+results. Do not run all nine services as a smoke test.
 
 ### Separate application configuration
 

@@ -5,7 +5,11 @@ The manual procedures below describe individual integrations and existing
 installations. Keep the generated checkout paths and environment-specific
 UTC schedules when comparing them. The 02:17 backup and 04:05 deep check
 are staging times. Check production monitoring against the rendered timers
-before activation. Installation alone does not authorize service changes.
+before activation. Installation alone does not authorize service changes. For prepared hosts use
+[controlled activation](SERVER_PRODUCTION_RUNBOOK.md#controlled-host-activation)
+after deployment. Leave existing hosts on their reviewed configuration until
+separate adoption approval. The foundation prepares the console group and
+boot directory. The manual group procedure below applies to legacy setups.
 
 ## Dependency review 2026-12-23
 
