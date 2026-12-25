@@ -5,7 +5,7 @@ readonly LIVE_JAIL='bookpile-health-live-observe'
 readonly READY_JAIL='bookpile-health-ready-observe'
 readonly SCANNER_JAIL='bookpile-scanner-observe'
 readonly VOLUME_JAIL='bookpile-edge-volume-observe'
-readonly CONFIRMATION='STAGING-D6-OBSERVE-INSTALL'
+readonly CONFIRMATION='<TARGET>-D6-OBSERVE-INSTALL'
 readonly LOG_PATH='/var/log/bookpile/defensive-events.log'
 readonly CONFIG_ROOT='/etc/fail2ban'
 
@@ -26,11 +26,14 @@ fi
 [[ $# -eq 0 ]] || usage
 [[ "$mode" == '--check' || "$mode" == '--provenance-check' || "$mode" == '--install-observe' || "$mode" == '--resume-observe' || "$mode" == '--upgrade-observe' || "$mode" == '--enable-observe' || "$mode" == '--disable-observe' ]] || usage
 
-if [[ ( "$mode" == '--install-observe' || "$mode" == '--resume-observe' || "$mode" == '--upgrade-observe' || "$mode" == '--enable-observe' ) && "$confirmation" != "$CONFIRMATION" ]]; then
-  echo "Installation requires --confirm ${CONFIRMATION}." >&2
-  exit 2
-fi
 [[ $EUID -eq 0 ]] || { echo 'Run as root.' >&2; exit 1; }
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+source_root="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+case "$mode" in
+  --check|--provenance-check|--disable-observe) ;;
+  *) /usr/bin/python3 -I -B "$source_root/provision_edge.py" install-bookpile-edge-defence.sh "$mode" "$confirmation" ;;
+esac
+
 
 cleanup_failed_installation() {
   local rc=$?
@@ -69,7 +72,6 @@ cleanup_failed_installation() {
 }
 trap cleanup_failed_installation EXIT
 
-source_root="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 validator="$source_root/validate-caddy-defensive-log.py"
 readonly -a MANAGED_FILES=(
   'fail2ban/fail2ban.d/bookpile.local:fail2ban.d/bookpile.local'
@@ -87,7 +89,12 @@ check_host() {
     echo 'D6 observation is approved only for Ubuntu 24.04.' >&2
     exit 1
   }
-  if ip -6 -o addr show scope global 2>/dev/null | grep -q .; then
+  local addresses
+  addresses="$(ip -6 -o addr show scope global 2>/dev/null)" || {
+    echo 'Unable to verify IPv6 state.' >&2
+    exit 1
+  }
+  if [[ -n "$addresses" ]]; then
     echo 'Public/global IPv6 is present; equivalent IPv6 policy must be reviewed first.' >&2
     exit 1
   fi
@@ -647,6 +654,10 @@ case "$mode" in
       echo 'Fail2ban is already installed; review existing host policy manually instead of overwriting it.' >&2
       exit 1
     fi
+    [[ ! -e "$CONFIG_ROOT" && ! -L "$CONFIG_ROOT" ]] || {
+      echo 'Review existing Fail2ban configuration before installation.' >&2
+      exit 1
+    }
     export DEBIAN_FRONTEND=noninteractive
     systemctl mask --runtime fail2ban.service
     apt-get update
