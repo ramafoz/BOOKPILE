@@ -52,7 +52,7 @@ def test_fail2ban_database_is_persistent() -> None:
 
 def test_installation_is_manual_confirmed_and_ipv6_fail_closed() -> None:
     installer = read("install-bookpile-edge-defence.sh")
-    assert "STAGING-D6-OBSERVE-INSTALL" in installer
+    assert "<TARGET>-D6-OBSERVE-INSTALL" in installer
     assert "ip -6 -o addr show scope global" in installer
     assert "validate-caddy-defensive-log.py" in installer
     assert "firewall_mutated\":false" in installer
@@ -495,14 +495,14 @@ def test_nftables_validator_accepts_only_the_reviewed_shape() -> None:
 
 def test_enforcement_installer_is_manual_idempotent_and_fail_open() -> None:
     installer = read("install-bookpile-edge-enforcement.sh")
-    assert "STAGING-D6-ENFORCEMENT-POLICY" in installer
-    assert "STAGING-D6-ENFORCEMENT-ENABLE" in installer
-    assert "STAGING-D6-SCANNER-OBSERVE" in installer
-    assert "STAGING-D6-SCANNER-ENFORCEMENT-POLICY" in installer
-    assert "STAGING-D6-SCANNER-ENFORCEMENT-ENABLE" in installer
-    assert "STAGING-D6-VOLUME-OBSERVE" in installer
-    assert "STAGING-D6-VOLUME-ENFORCEMENT-POLICY" in installer
-    assert "STAGING-D6-VOLUME-ENFORCEMENT-ENABLE" in installer
+    assert "<TARGET>-D6-ENFORCEMENT-POLICY" in installer
+    assert "<TARGET>-D6-ENFORCEMENT-ENABLE" in installer
+    assert "<TARGET>-D6-SCANNER-OBSERVE" in installer
+    assert "<TARGET>-D6-SCANNER-ENFORCEMENT-POLICY" in installer
+    assert "<TARGET>-D6-SCANNER-ENFORCEMENT-ENABLE" in installer
+    assert "<TARGET>-D6-VOLUME-OBSERVE" in installer
+    assert "<TARGET>-D6-VOLUME-ENFORCEMENT-POLICY" in installer
+    assert "<TARGET>-D6-VOLUME-ENFORCEMENT-ENABLE" in installer
     for mode in (
         "--install-disabled",
         "--check-disabled",

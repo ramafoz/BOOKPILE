@@ -186,6 +186,55 @@ Docker's internal readiness check continues to call
 does not traverse Caddy, does not enter the public D6 log and cannot be blocked
 by a future public health policy.
 
+### Bound host edge phase
+
+Use the reviewed checkout on an independently verified, foundation-bound
+Ubuntu host. Complete SSH and provider firewall checks first, including the
+absence of public IPv6 and AAAA exposure. Keep initial access restricted.
+Wait for Caddy to produce a non-empty, valid defensive log. Do not copy
+another environment's log or marker. No SSH jail or additional firewall
+manager is installed by this phase.
+
+Example prerequisite check for a new staging host:
+
+```bash
+sudo bash server/deploy/provision-ubuntu-host.sh --phase edge --target staging --operator "$(id -un)" --edge-action install-observe --plan
+```
+
+Use the actual target and trusted operator. Inspection (default) and plan
+check prerequisites only. Installer-specific checks still apply at execution.
+For each separately authorized action, replace `--plan` with `--apply` and
+confirm the displayed target-specific token in a terminal. Never chain actions.
+The wrapper checks again before dispatch and verifies the result afterwards.
+A failed check after dispatch can mean partial changes. Inspect local status
+before retrying. Never paste raw logs or client addresses into evidence.
+
+1. On a clean host use `install-observe` for live and ready observation.
+   Existing Fail2ban installations or configuration require separate review.
+2. Use `install-disabled` to stage the enforcement files with blocking off.
+   Verify the disabled state and absence of the BOOKPILE policy table.
+3. Enable scanner and volume observation separately with
+   `enable-scanner-observe` and `enable-volume-observe`. Review the D6
+   evidence below for each channel, including normal traffic and false
+   positives. Staging-only rehearsal tools stay on staging.
+4. Only after approval for the individual channel use `enable-live`,
+   `enable-ready`, `enable-scanner-enforcement` or
+   `enable-volume-enforcement`. The wrapper checks current policy and
+   requires `OBSERVED` before the environment confirmation. This is operator
+   attestation, not automatic evidence analysis. Check service availability,
+   jail status and the inventory after each change. Retain the existing
+   thresholds, emergency procedures and independent authorization gates.
+
+The low-level examples below describe staging. Install, repair and enable
+actions now require the protected host marker even when invoked directly.
+Production uses the corresponding `PRODUCTION-D6-` prefix instead of
+`STAGING-D6-`. Use the wrapper for planned changes. Existing unbound
+hosts need separate adoption review before changes or re-enabling. Checks
+and all emergency disable modes remain independent of marker availability.
+Repair and legacy migration actions retain their individual D6 prerequisites.
+Local testing covers simulated dispatch and refusals only. Neither host has
+been verified through this new phase.
+
 ### D6 public-health policy dry-run
 
 The first D6 policy gate observes the dedicated event log and makes no firewall

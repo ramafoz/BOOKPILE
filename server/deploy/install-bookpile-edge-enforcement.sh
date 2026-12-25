@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-readonly INSTALL_CONFIRMATION='STAGING-D6-ENFORCEMENT-POLICY'
-readonly ENABLE_CONFIRMATION='STAGING-D6-ENFORCEMENT-ENABLE'
-readonly SCANNER_CONFIRMATION='STAGING-D6-SCANNER-OBSERVE'
-readonly SCANNER_POLICY_CONFIRMATION='STAGING-D6-SCANNER-ENFORCEMENT-POLICY'
-readonly SCANNER_ENABLE_CONFIRMATION='STAGING-D6-SCANNER-ENFORCEMENT-ENABLE'
-readonly VOLUME_CONFIRMATION='STAGING-D6-VOLUME-OBSERVE'
-readonly VOLUME_POLICY_CONFIRMATION='STAGING-D6-VOLUME-ENFORCEMENT-POLICY'
-readonly VOLUME_ENABLE_CONFIRMATION='STAGING-D6-VOLUME-ENFORCEMENT-ENABLE'
+readonly INSTALL_CONFIRMATION='<TARGET>-D6-ENFORCEMENT-POLICY'
+readonly ENABLE_CONFIRMATION='<TARGET>-D6-ENFORCEMENT-ENABLE'
+readonly SCANNER_CONFIRMATION='<TARGET>-D6-SCANNER-OBSERVE'
+readonly SCANNER_POLICY_CONFIRMATION='<TARGET>-D6-SCANNER-ENFORCEMENT-POLICY'
+readonly SCANNER_ENABLE_CONFIRMATION='<TARGET>-D6-SCANNER-ENFORCEMENT-ENABLE'
+readonly VOLUME_CONFIRMATION='<TARGET>-D6-VOLUME-OBSERVE'
+readonly VOLUME_POLICY_CONFIRMATION='<TARGET>-D6-VOLUME-ENFORCEMENT-POLICY'
+readonly VOLUME_ENABLE_CONFIRMATION='<TARGET>-D6-VOLUME-ENFORCEMENT-ENABLE'
 readonly CONFIG_ROOT='/etc/fail2ban'
 readonly LIVE_OBSERVE='bookpile-health-live-observe'
 readonly READY_OBSERVE='bookpile-health-ready-observe'
@@ -65,47 +65,15 @@ case "$mode" in
   --disable-live|--disable-ready|--disable-all) ;;
   *) usage ;;
 esac
-if [[ "$mode" == '--install-disabled' && "$confirmation" != "$INSTALL_CONFIRMATION" ]]; then
-  echo "Installation requires --confirm ${INSTALL_CONFIRMATION}." >&2
-  exit 2
-fi
-if [[ ( "$mode" == '--enable-live' || "$mode" == '--enable-ready' ) && "$confirmation" != "$ENABLE_CONFIRMATION" ]]; then
-  echo "Enforcement requires --confirm ${ENABLE_CONFIRMATION}." >&2
-  exit 2
-fi
-if [[ "$mode" == '--enable-scanner-observe' && \
-      "$confirmation" != "$SCANNER_CONFIRMATION" ]]; then
-  echo "Scanner observation requires --confirm ${SCANNER_CONFIRMATION}." >&2
-  exit 2
-fi
-if [[ "$mode" == '--install-scanner-enforcement-disabled' && \
-      "$confirmation" != "$SCANNER_POLICY_CONFIRMATION" ]]; then
-  echo "Scanner enforcement installation requires --confirm ${SCANNER_POLICY_CONFIRMATION}." >&2
-  exit 2
-fi
-if [[ "$mode" == '--enable-scanner-enforcement' && \
-      "$confirmation" != "$SCANNER_ENABLE_CONFIRMATION" ]]; then
-  echo "Scanner enforcement requires --confirm ${SCANNER_ENABLE_CONFIRMATION}." >&2
-  exit 2
-fi
-if [[ "$mode" == '--enable-volume-observe' && \
-      "$confirmation" != "$VOLUME_CONFIRMATION" ]]; then
-  echo "Edge-volume observation requires --confirm ${VOLUME_CONFIRMATION}." >&2
-  exit 2
-fi
-if [[ "$mode" == '--install-volume-enforcement-disabled' && \
-      "$confirmation" != "$VOLUME_POLICY_CONFIRMATION" ]]; then
-  echo "Edge-volume enforcement installation requires --confirm ${VOLUME_POLICY_CONFIRMATION}." >&2
-  exit 2
-fi
-if [[ "$mode" == '--enable-volume-enforcement' && \
-      "$confirmation" != "$VOLUME_ENABLE_CONFIRMATION" ]]; then
-  echo "Edge-volume enforcement requires --confirm ${VOLUME_ENABLE_CONFIRMATION}." >&2
-  exit 2
-fi
 [[ $EUID -eq 0 ]] || { echo 'Run as root.' >&2; exit 1; }
-
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 source_root="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+case "$mode" in
+  --check|--check-disabled|--disable-*) ;;
+  *) /usr/bin/python3 -I -B "$source_root/provision_edge.py" install-bookpile-edge-enforcement.sh "$mode" "$confirmation" ;;
+esac
+
+
 observation_installer="$source_root/install-bookpile-edge-defence.sh"
 readonly -a STATIC_FILES=(
   'bookpile-edge-firewall.sh:/usr/local/sbin/bookpile-edge-firewall:755'
@@ -149,7 +117,12 @@ wait_for_policy() {
 }
 
 assert_no_global_ipv6() {
-  if ip -6 -o addr show scope global 2>/dev/null | grep -q .; then
+  local addresses
+  addresses="$(ip -6 -o addr show scope global 2>/dev/null)" || {
+    echo 'Unable to verify IPv6 state.' >&2
+    exit 1
+  }
+  if [[ -n "$addresses" ]]; then
     echo 'Public/global IPv6 is present; equivalent IPv6 enforcement must be reviewed first.' >&2
     exit 1
   fi
@@ -884,6 +857,7 @@ case "$mode" in
     ;;
   --enable-live|--enable-ready)
     preflight
+    assert_jails
     policy="${mode#--enable-}"
     case "$policy" in
       live) new_switch="$LIVE_SWITCH"; source_switch="$source_root/fail2ban/jail.d/zz-bookpile-live-enforce.local" ;;
@@ -1034,6 +1008,7 @@ case "$mode" in
     ;;
   --enable-scanner-enforcement)
     preflight
+    assert_jails
     assert_compatible_static_files
     [[ -e "$SCANNER_SWITCH" && ! -L "$SCANNER_SWITCH" ]] || {
       echo 'Scanner observation must remain installed before enforcement is enabled.' >&2
@@ -1067,6 +1042,7 @@ case "$mode" in
     ;;
   --enable-volume-enforcement)
     preflight
+    assert_jails
     assert_static_files
     [[ -e "$VOLUME_SWITCH" && ! -L "$VOLUME_SWITCH" ]] || {
       echo 'Edge-volume observation must remain installed before enforcement is enabled.' >&2

@@ -442,19 +442,26 @@ def provision(mode, target, user, phase="foundation"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--phase", choices=("foundation", "components", "ssh", "activation"), default="foundation")
+    parser.add_argument("--phase", choices=("foundation", "components", "ssh", "activation", "edge"), default="foundation")
     parser.add_argument("--target", choices=("staging", "production"), required=True)
     parser.add_argument("--operator", required=True, help="existing trusted Linux login")
+    parser.add_argument("--edge-action", help="one D6 installation or enable action")
     modes = parser.add_mutually_exclusive_group()
     for mode in ("inspect", "plan", "apply"):
         modes.add_argument("--" + mode, dest="mode", action="store_const", const=mode)
     args = parser.parse_args()
+    if (args.phase == "edge") != (args.edge_action is not None):
+        parser.error("--edge-action is required exclusively for the edge phase")
     if sys.platform != "linux" or os.geteuid() != 0:
         raise Blocked("use sudo on the reviewed Ubuntu host")
     os.umask(0o077)
     mode = args.mode or "inspect"
     user = operator(args.operator)
-    if args.phase == "ssh":
+    if args.phase == "edge":
+        import runpy
+        edge = runpy.run_path(str(SERVER / "deploy/provision_edge.py"))
+        edge["provision_edge"](sys.modules[__name__], mode, args.target, args.edge_action)
+    elif args.phase == "ssh":
         import runpy
         ssh = runpy.run_path(str(SERVER / "deploy/provision_ssh.py"))
         ssh["provision_ssh"](sys.modules[__name__], mode, args.target, user)
