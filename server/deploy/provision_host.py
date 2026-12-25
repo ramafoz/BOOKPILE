@@ -442,7 +442,7 @@ def provision(mode, target, user, phase="foundation"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--phase", choices=("foundation", "components", "activation"), default="foundation")
+    parser.add_argument("--phase", choices=("foundation", "components", "ssh", "activation"), default="foundation")
     parser.add_argument("--target", choices=("staging", "production"), required=True)
     parser.add_argument("--operator", required=True, help="existing trusted Linux login")
     modes = parser.add_mutually_exclusive_group()
@@ -454,7 +454,11 @@ def main():
     os.umask(0o077)
     mode = args.mode or "inspect"
     user = operator(args.operator)
-    if args.phase == "activation":
+    if args.phase == "ssh":
+        import runpy
+        ssh = runpy.run_path(str(SERVER / "deploy/provision_ssh.py"))
+        ssh["provision_ssh"](sys.modules[__name__], mode, args.target, user)
+    elif args.phase == "activation":
         # Load only adjacent files from the independently reviewed installer.
         import runpy
         activation = runpy.run_path(str(SERVER / "deploy/activate_host.py"))

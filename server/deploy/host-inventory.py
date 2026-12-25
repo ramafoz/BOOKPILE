@@ -301,6 +301,8 @@ def security(privileged):
             ports.add(port)
     yield "SSH listener on standard port", verdict(listeners, "22" in ports)
     yield "no unexpected non-loopback TCP ports", verdict(listeners, ports <= {"22", "80", "443"})
+    global_v6 = query("ip", "-6", "-o", "address", "show", "scope", "global")
+    yield "no global IPv6 address", verdict(global_v6, global_v6 == "")
     for title, command in PRIVILEGED.items():
         raw = query("/usr/bin/sudo", "-n", "--", *command) if privileged else None
         if title == "SSH":

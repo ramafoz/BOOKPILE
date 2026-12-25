@@ -317,7 +317,8 @@ constitute implementation or authorization to change a host.
   [Host foundation](server/SERVER_PRODUCTION_RUNBOOK.md#one-time-host-preparation),
   [component installation](server/SERVER_PRODUCTION_RUNBOOK.md#inactive-host-components)
   and [group activation](server/SERVER_PRODUCTION_RUNBOOK.md#controlled-host-activation)
-  tested in simulation. Host protection and live provisioning remain unverified.
+  tested in simulation. [SSH policy and provider checks](server/SERVER_PRODUCTION_RUNBOOK.md#ssh-and-provider-firewall)
+  prepared for rehearsal. D6 adaptation and live verification remain open.
 - [ ] 2. Verify independent data, credentials and provider permissions,
   including denial from staging, Local, CI and tests.
 
