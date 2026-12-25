@@ -86,10 +86,11 @@ def test_sudo_is_opt_in_fixed_and_noninteractive(monkeypatch):
     calls = []
     monkeypatch.setattr(inv, "query", lambda *cmd: calls.append(cmd))
     assert set(dict(inv.security(False)).values()) == {"UNKNOWN"}
-    assert calls == [("/usr/bin/ss", "-H", "-lnt")]
+    assert calls == [("/usr/bin/ss", "-H", "-lnt"),
+                     ("ip", "-6", "-o", "address", "show", "scope", "global")]
     calls.clear()
     assert set(dict(inv.security(True)).values()) == {"UNKNOWN"}
-    assert calls[1:] == [
+    assert calls[2:] == [
         ("/usr/bin/sudo", "-n", "--", "/usr/sbin/sshd", "-T"),
         ("/usr/bin/sudo", "-n", "--", "/usr/bin/fail2ban-client", "status"),
         ("/usr/bin/sudo", "-n", "--", "/usr/sbin/nft", "list", "tables"),
@@ -249,3 +250,10 @@ def test_generated_schedules_and_monitor_names_match_inventory():
             assert base + ".service" in files
             if job in installer.PING_JOBS:
                 assert "ExecStartPost=" in files[base + ".service.d/10-healthchecks.conf"]
+
+@pytest.mark.parametrize("output,expected", [("", "OK"), (None, "UNKNOWN"), ("PRIVATE_SENTINEL", "REVIEW")])
+def test_global_ipv6_is_reported_without_addresses(monkeypatch, output, expected):
+    monkeypatch.setattr(inv, "query", lambda *cmd: output if cmd[0] == "ip" else None)
+    rows = dict(inv.security(False))
+    assert rows["no global IPv6 address"] == expected
+    assert "PRIVATE_SENTINEL" not in str(rows)

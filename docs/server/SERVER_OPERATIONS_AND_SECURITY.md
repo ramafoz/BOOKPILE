@@ -1571,6 +1571,10 @@ strict same-origin CSP and browser isolation headers, and bounds upstream dial
 time. A 15-minute response-header allowance remains temporarily necessary for
 synchronous 100 MiB import inspection; background processing could lower it.
 
+For new hosts follow the [SSH and provider firewall procedure](SERVER_PRODUCTION_RUNBOOK.md#ssh-and-provider-firewall).
+Keep the provider console and independent key-only sessions available through
+verification. The existing D6 controls remain separate from SSH.
+
 The staging IPv4 address has an active IONOS external firewall policy: only
 incoming TCP 22, 80 and 443 remain allowed after removing unused 8443/8447
 rules on 2026-09-16. Public readiness and a fresh SSH connection passed after

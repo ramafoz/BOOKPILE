@@ -208,6 +208,86 @@ Keep monitoring and encrypted daily backups in both environments with
 independent credentials and checks. Reserve the external availability
 monitor for production as specified in [ADR 0019](../adr/0019-server-private-beta-architecture.md).
 
+### SSH and provider firewall
+
+Use the same trusted Linux operator name with independent keys and local
+aliases `bookpile-staging` and `bookpile-produccion`. Keep private keys off
+the VPS and GitHub. Verify the destination and host key independently and
+label the shell with the environment. The Linux operator is independent
+of the reserved application administrator. Never infer access from a
+matching login name.
+
+#### Manual IONOS checks
+
+1. Confirm the selected VPS and attached firewall policy, provider MFA
+   and working recovery console. Review the existing rules before obtaining
+   separate authorization for any provider change. Use a dedicated policy
+   so staging is unaffected.
+2. Keep TCP 22 reachable for roaming operators. Limit incoming web traffic
+   to TCP 80 and 443 when needed. Deny other inbound traffic, including
+   direct database and internal API ports. Preserve restricted access to
+   the final origin **and API** during rehearsals. Verify that restriction
+   independently before exposing the application. Do not rely on UFW to
+   filter Docker publications.
+3. Check provider IPv6 allocation, host global IPv6 addresses and DNS
+   separately. The beta has no public IPv6 or AAAA record. Stop for review
+   on a mismatch. The sanitized inventory checks global addresses and TCP
+   listeners. It cannot certify external filtering or DNS.
+4. Keep a working session open. After any authorized change, verify a
+   separate SSH login and intended web access from outside the VPS.
+   Record only target, revision, date and aggregate results. Never paste
+   addresses, keys, provider screenshots or raw SSH diagnostics.
+
+#### Operator-confirmed SSH phase
+
+Use the reviewed installer with `provision_ssh.py` after foundation binding.
+Do not bind a legacy host for this phase. Keep the existing session open.
+Test provider console access and open a **second independent connection**
+using the target's key, without multiplexing or password fallback. Verify
+`sudo` there and keep that session open too. Stop if either check fails.
+The installer relies on the operator to attest these checks.
+
+After separate authorization, from the trusted installer tree on the
+verified host, select the exact environment. This example uses staging
+syntax for a newly bound host. Never apply it to an existing installation
+as an adoption shortcut.
+
+```bash
+sudo bash server/deploy/provision-ubuntu-host.sh --phase ssh --target staging --operator "$(id -un)" --inspect
+```
+
+Use `--plan` to repeat the read-only preview. Expect an active standard
+Ubuntu `ssh.service`, port 22, existing public-key support and the default
+first Include. Conditional rules, nested includes, custom authentication
+chains, earlier snippets and conflicting managed files require review.
+The preview checks syntax and effective options with `sshd -t` and
+`sshd -T`. It never displays configuration contents. The existing operator
+must invoke sudo directly.
+
+Only after approval for this specific host, replace `--inspect` with
+`--apply`. Confirm `CONSOLE`, `KEY SUDO` and `SSH STAGING` or
+`SSH PRODUCTION` only after completing the independent checks above.
+The installer rechecks the plan and publishes a complete root-owned
+`/etc/ssh/sshd_config.d/00-bookpile.conf` exclusively (0644). It requires
+public-key authentication and disallows password, keyboard-interactive and
+direct root login. Existing keys, other snippets, SSH port, provider rules,
+UFW and Fail2ban are left alone. Review the
+[Ubuntu OpenSSH guidance](https://ubuntu.com/server/docs/how-to/security/openssh-server/)
+for configuration precedence.
+
+The on-disk configuration is checked again before reloading `ssh.service`.
+After a successful reload and recheck, the installer records completion in
+`/etc/bookpile/ssh-reloaded` (0600). A matching policy or record does not
+prove remote login. Confirm another fresh key-only login and sudo before
+closing either original session. Record this separately from simulation.
+
+If interrupted or verification fails, preserve both sessions. The snippet
+may already be on disk and affect a later service start even if reload was
+withheld. Inspect the active service and disk state independently. Use the
+verified console if needed. A matching managed snippet without a completion
+record requires fresh approval and confirmations for a retry. Never restart,
+remove access or automatically revert files as a recovery shortcut.
+
 ### Inactive host components
 
 Use the same trusted, reviewed source tree as the foundation, including
