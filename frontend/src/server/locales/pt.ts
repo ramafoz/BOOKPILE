@@ -1,6 +1,9 @@
 import type { MessageKey } from "./en";
 
 export const portuguese = {
+  localImportTimeout: "A verificação do catálogo demorou demasiado. Nenhum livro foi importado.",
+  localImportIncompatible: "Este catálogo não é compatível com o importador do Local.",
+  localImportDamaged: "O catálogo do Local está danificado ou é inválido.",
   languageLabel: "Idioma",
   storyLabel: "Apresentação do BOOKPILE",
   storyEyebrow: "A sua biblioteca pessoal, organizada em segurança",

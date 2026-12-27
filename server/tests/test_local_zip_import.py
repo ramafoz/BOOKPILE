@@ -1,3 +1,4 @@
+from contextlib import closing
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -11,6 +12,7 @@ from PIL import Image
 import pytest
 from sqlalchemy import select
 
+from bookpile_server.imports import local_zip
 from bookpile_server.imports.local_zip import (
     LocalArchiveLimits,
     LocalImportValidationError,
@@ -165,6 +167,7 @@ def create_backup(
     schema_version: int = 8,
     extra_entries: dict[str, bytes] | None = None,
     bad_database_checksum: bool = False,
+    book_count: int = 1,
 ) -> None:
     covers = {"covers/cover.webp": webp_bytes()}
     files = {"bookpile.db": database.read_bytes(), **covers}
@@ -184,7 +187,7 @@ def create_backup(
             "bookcases": 1,
             "shelves": 1,
             "containers": 1,
-            "books": 1,
+            "books": book_count,
             "book_authors": 2,
             "reading_sessions": 1,
             "loans": 1,
@@ -198,6 +201,73 @@ def create_backup(
             archive.writestr(name, content)
         for name, content in (extra_entries or {}).items():
             archive.writestr(name, content)
+
+
+def test_local_reader_policy_and_5000_book_round_trip(tmp_path: Path) -> None:
+    database = tmp_path / "source.db"
+    local_v8_database(database)
+    with closing(sqlite3.connect(database)) as db:
+        db.executescript("""
+            CREATE TABLE extra_metadata (note TEXT);
+            CREATE TRIGGER local_trigger AFTER INSERT ON books
+            BEGIN INSERT INTO extra_metadata VALUES ('added'); END;
+        """)
+        db.executemany(
+            """INSERT INTO books (title, author, container_id, position, created_at, updated_at)
+               VALUES (?, 'Writer', 3, ?, '2026-01-01', '2026-01-01')""",
+            ((f"Title {n}", n) for n in range(2, 5001)),
+        )
+        db.commit()
+    original = database.read_bytes()
+    archive = tmp_path / "library.zip"
+    create_backup(archive, database, book_count=5000)
+    target = tmp_path / "isolated"
+    assert inspect_local_backup(archive, target).counts["books"] == 5000
+    records = adapt_local_v8(target)
+    assert len(records.books) == 5000
+    assert records.books[-1]["title"] == "Title 5000"
+    assert records.readings and records.loans and records.contributors
+    with local_zip._catalogue_reader(target / "bookpile.db") as (db, _):
+        assert db.getconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE)
+        assert not db.getconfig(sqlite3.SQLITE_DBCONFIG_TRUSTED_SCHEMA)
+        assert not db.getconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_TRIGGER)
+        assert not db.getconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_VIEW)
+        assert db.getlimit(sqlite3.SQLITE_LIMIT_ATTACHED) == 0
+        assert db.getlimit(sqlite3.SQLITE_LIMIT_COLUMN) <= 256
+        assert db.getlimit(sqlite3.SQLITE_LIMIT_EXPR_DEPTH) <= 100
+        assert db.execute("PRAGMA query_only").fetchone() == (1,)
+        with pytest.raises(sqlite3.DatabaseError):
+            db.execute("DELETE FROM books")
+    assert (target / "bookpile.db").read_bytes() == original
+
+
+@pytest.mark.parametrize("replacement", [
+    "CREATE VIEW books AS SELECT * FROM originals",
+    "CREATE VIRTUAL TABLE books USING fts5(title)",
+])
+def test_rejects_non_table_catalogue_sources(tmp_path: Path, replacement: str) -> None:
+    database = tmp_path / "bookpile.db"
+    local_v8_database(database)
+    with closing(sqlite3.connect(database)) as db:
+        db.execute("ALTER TABLE books RENAME TO originals")
+        db.execute(replacement)
+    with pytest.raises(LocalImportValidationError, match="ordinary tables"):
+        adapt_local_v8(tmp_path)
+
+
+def test_local_reader_interrupts_sql_and_cleans_up(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "source.db"
+    local_v8_database(source)
+    archive = tmp_path / "local.zip"
+    create_backup(archive, source)
+    monkeypatch.setattr(local_zip, "SQLITE_PHASE_SECONDS", 0)
+    with pytest.raises(LocalImportValidationError, match="too long"):
+        inspect_local_backup(archive, tmp_path / "isolated")
+    assert not (tmp_path / "isolated").exists()
+    with pytest.raises(LocalImportValidationError, match="too long"):
+        with local_zip._catalogue_reader(source) as (db, _):
+            db.execute("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<5000) SELECT sum(i) FROM n")
+            pytest.fail("The progress handler must interrupt the query")
 
 
 def test_inspects_valid_local_v8_backup_without_server_writes(tmp_path: Path) -> None:
@@ -395,7 +465,7 @@ def test_owner_preflight_persists_report_but_not_uploaded_zip(
 
 
 def test_atomic_consolidation_preserves_catalogue_readings_loans_and_layout(
-    session, tmp_path: Path
+    session, tmp_path: Path, monkeypatch
 ) -> None:
     owner = User(
         email="atomic@example.test",
@@ -443,6 +513,17 @@ def test_atomic_consolidation_preserves_catalogue_readings_loans_and_layout(
             reading_owner_user_id=owner.id,
             upload=source,
         )
+
+    with monkeypatch.context() as patch:
+        patch.setattr(local_zip, "SQLITE_PHASE_SECONDS", 0)
+        with pytest.raises(LocalImportStateConflict, match="too long"):
+            service.consolidate(
+                import_id=job.id, library_id=library.id,
+                actor_user_id=owner.id, allow_repeated_archive=False,
+            )
+    assert session.query(Book).filter_by(library_id=library.id).count() == 0
+    assert job.state == "READY"
+    assert not list((tmp_path / "objects").rglob("*.webp"))
 
     def reject_stale_commit(domain_session) -> None:
         assert domain_session is session

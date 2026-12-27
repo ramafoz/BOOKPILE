@@ -1,4 +1,7 @@
 export const english = {
+  localImportTimeout: "Checking this catalogue took too long. No books were imported.",
+  localImportIncompatible: "This catalogue is incompatible with the Local importer.",
+  localImportDamaged: "The Local catalogue is damaged or invalid.",
   languageLabel: "Language",
   storyLabel: "BOOKPILE introduction",
   storyEyebrow: "Your personal library, securely mapped",

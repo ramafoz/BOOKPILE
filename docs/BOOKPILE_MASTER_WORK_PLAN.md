@@ -345,7 +345,9 @@ constitute implementation or authorization to change a host.
 ### I4 — Data separation and portability
 
 For requirements 2 and 4, prove promotion and rollback preserve user data.
-Verify isolated synthetic portable-ZIP transfer. Clear synthetic production
+The [Local SQLite reader](specifications/CROSS_EDITION_DATA_MODEL.md#local-v8-reader-in-server)
+has separate synthetic coverage. Verify isolated Server-to-Server
+portable-ZIP transfer. Clear synthetic production
 data only under the separate authorization in requirement 12.
 
 ## 8. Capacity and reliability evidence

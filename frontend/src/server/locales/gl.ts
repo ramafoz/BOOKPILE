@@ -1,6 +1,9 @@
 import type { MessageKey } from "./en";
 
 export const galician = {
+  localImportTimeout: "A comprobación do catálogo tardou demasiado. Non se importou ningún libro.",
+  localImportIncompatible: "Este catálogo non é compatible co importador de Local.",
+  localImportDamaged: "O catálogo de Local está danado ou non é válido.",
   languageLabel: "Idioma",
   storyLabel: "Presentación de BOOKPILE",
   storyEyebrow: "A túa biblioteca persoal, situada con seguridade",

@@ -3,6 +3,9 @@ import type { MessageKey } from "./en";
 // This single reviewed Catalan catalogue also serves Valencian users by
 // product decision.
 export const catalan = {
+  localImportTimeout: "La comprovació del catàleg ha trigat massa. No s’ha importat cap llibre.",
+  localImportIncompatible: "Aquest catàleg no és compatible amb l’importador de Local.",
+  localImportDamaged: "El catàleg de Local està malmès o no és vàlid.",
   languageLabel: "Idioma",
   storyLabel: "Presentació de BOOKPILE",
   storyEyebrow: "La teva biblioteca personal, situada de manera segura",
