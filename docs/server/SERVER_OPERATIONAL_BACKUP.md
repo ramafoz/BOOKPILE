@@ -72,6 +72,10 @@ Create the database reader while connected as the database owner, substituting
 a generated password. Repeat the default-privilege grants after changing the
 role that owns future migrations:
 
+For [first production installation](SERVER_PRODUCTION_RUNBOOK.md#first-production-database)
+the guarded database phase creates this login and default privileges before
+migrations. Do not run the manual SQL as well or use the bootstrap for restore.
+
 ```sql
 CREATE ROLE bookpile_backup LOGIN PASSWORD 'generated-secret';
 GRANT CONNECT ON DATABASE bookpile TO bookpile_backup;

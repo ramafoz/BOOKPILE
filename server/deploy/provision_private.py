@@ -268,7 +268,7 @@ def prepare(private, destinations, mode, ask=hidden):
     print("Private files prepared. Provider and database checks remain separate.")
 
 
-def configure(host, mode, target, user):
+def configure(host, mode, target, user, *, after_check=None):
     import fcntl
 
     try:
@@ -295,5 +295,7 @@ def configure(host, mode, target, user):
             destinations = {n: (server, user.uid, user.gid) if n in ENV_FILES else (private, 0, 0)
                             for n in FILES}
             prepare(private, destinations, mode)
+            if after_check is not None:
+                after_check(private, destinations)
     except (OSError, ValueError, KeyError, IndexError, TypeError, EOFError, getpass.GetPassWarning):
         raise host.Blocked("private configuration incomplete or inconsistent; inspect before retrying") from None
