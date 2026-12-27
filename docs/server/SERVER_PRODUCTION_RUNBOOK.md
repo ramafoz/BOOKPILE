@@ -504,6 +504,56 @@ production installation procedure.** Wait for the reviewed database sequence,
 immutable release and explicit deployment approval. The existing staging
 procedure remains independent.
 
+### First production database
+
+For a new production host only, after foundation, inactive components and
+19/19 verified private files. Independently confirm the authorized release,
+local API and PostgreSQL image identities and Compose checkout before starting.
+Immutable image selection belongs to I3. This phase never builds or pulls.
+Keep the final origin restricted. Do not use this path for updates, staging,
+existing databases, restores or credential changes.
+
+From the approved checkout as the trusted operator:
+
+```bash
+sudo bash server/deploy/provision-ubuntu-host.sh --phase database --target production --operator "$(id -un)" --plan
+```
+
+Inspection and plan check host inputs, local images and project state without
+starting a container or connecting to PostgreSQL. They do not prove SQL
+readiness. Review discrepancies locally. Never share raw Compose configuration,
+container inspection, database diagnostics or credentials.
+
+With separate first-install approval use `--apply` instead of `--plan` and
+confirm `DATABASE PRODUCTION`. The phase reserves a labelled volume for the
+production Compose project and starts only PostgreSQL and a disposable installer
+on its internal network. Only database credentials enter the installer via
+standard input. No application, email, web, audit or scheduled job starts.
+
+The first transaction creates the backup login and future read grants before
+Alembic runs. It then provisions the app and audit logins and checks permissions.
+A failure before commit leaves the transaction uncommitted. A matching comment
+on the backup role identifies the committed transaction on retry. Actual
+login tests use read-only sessions after commit. A failed login is a stop,
+never permission to change a password. Preserve both root-only records
+`database-started` and `database-verified` in `/etc/bookpile`. Reinspect
+after an interruption. Only retry with the same files, images and labelled
+volume and a new authorization. A missing volume after reservation, an unknown
+cluster or a conflicting receipt requires manual investigation. Never delete
+the volume or a receipt to force a retry. The final record forbids fresh SQL
+initialization. Stop using the first-install phase once deployment begins.
+
+Before separately authorized I3 application startup, confirm that the verified
+record matches this release and that provider checks pass. Record sanitized
+outcomes only. Check production and staging S3 scopes and denials in both
+directions with disposable objects, backup source read-only access, independent
+B2 retention and key scopes, SMTP sender separation and monitoring destinations.
+Review grants and absence of production credentials in Local, tests and CI
+without transferring production credentials there. Stop for explicit review
+if independent backup source access is unavailable. Verify actual runtime roles
+in API and worker after deployment, then check readiness before enabling host
+jobs. First installation never creates a BOOKPILE user.
+
 ### Restricted rehearsal access
 
 Keep the provider restriction in place until the reviewed web image has
@@ -541,7 +591,7 @@ Check login, passkeys and logout on the final origin in the planned operator
 session. Record only outcomes. Stop on any discrepancy. These live checks
 remain pending.
 
-## Preflight and build
+## Preflight and build (historical manual reference)
 
 Run from the repository root:
 
@@ -555,7 +605,7 @@ docker compose --env-file server/.env.production \
 Preflight must fail if a required value is absent. A later pipeline may select
 immutable registry tags through `BOOKPILE_API_IMAGE` and `BOOKPILE_WEB_IMAGE`.
 
-## Backup, migrate and start
+## Backup, migrate and start (historical manual reference)
 
 For an existing environment, first create and verify the Phase 9D database and
 object backup according to `SERVER_OPERATIONAL_BACKUP.md`.

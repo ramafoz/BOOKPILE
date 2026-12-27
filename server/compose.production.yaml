@@ -58,7 +58,6 @@ services:
     build:
       context: ..
       dockerfile: server/docker/api.Dockerfile
-    <<: *api-environment
     environment:
       BOOKPILE_SERVER_DATABASE_URL: ${BOOKPILE_SERVER_MIGRATOR_DATABASE_URL:-${BOOKPILE_SERVER_DATABASE_URL}}
     command: ["alembic", "-c", "/app/alembic.ini", "upgrade", "head"]

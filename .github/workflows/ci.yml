@@ -131,6 +131,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      postgres-bootstrap:
+        image: postgres:17.6-alpine3.22
+        env:
+          POSTGRES_DB: bookpile_bootstrap_test
+          POSTGRES_USER: bookpile_ci
+          POSTGRES_PASSWORD: ci-bootstrap-only
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U bookpile_ci -d bookpile_bootstrap_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
       postgres-restore:
         image: postgres:17.6-alpine3.22
         env:
@@ -164,6 +177,11 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/server/scripts/run-postgres17-client.sh" \
             "$RUNNER_TEMP/bookpile-pg-client/pg_restore"
           echo "$RUNNER_TEMP/bookpile-pg-client" >> "$GITHUB_PATH"
+      - name: Rehearse isolated first installation and verified retry
+        working-directory: server
+        env:
+          BOOKPILE_BOOTSTRAP_TEST: "1"
+        run: python -m pytest tests/test_database_bootstrap.py --tb=short --show-capture=no
       - name: Rehearse migrations, constraints and concurrent writes
         working-directory: server
         run: python -m pytest tests/test_postgresql_integration.py
