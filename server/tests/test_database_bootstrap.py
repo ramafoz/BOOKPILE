@@ -93,6 +93,85 @@ def test_disposable_database(monkeypatch):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute("DELETE FROM public.platform_roles WHERE false")
     with connect(url.username) as conn:
+        conn.execute("GRANT pg_read_all_data TO bookpile_runtime")
+    with pytest.raises(RuntimeError):
+        install()
+    with connect(url.username) as conn:
+        conn.execute("REVOKE pg_read_all_data FROM bookpile_runtime")
         conn.execute("GRANT UPDATE ON public.books TO bookpile_backup")
     with pytest.raises(RuntimeError):
         install()
+
+
+def test_offline_host_sequence(tmp_path, monkeypatch):
+    import json
+
+    server = tmp_path / "opt/bookpile/server"
+    server.mkdir(parents=True)
+    (server / "compose.production.yaml").write_bytes((SERVER / "compose.production.yaml").read_bytes())
+    fixture = runpy.run_path(str(SERVER / "tests/test_provision_private.py"))["fixture"]
+    files = dict(host.PRIVATE["generate"]({}, fixture))
+    records = {host.PRIVATE["RECEIPT"]: b"synthetic"}
+    monkeypatch.setitem(host.PRIVATE, "snapshot", lambda *_: files)
+    monkeypatch.setitem(host.PRIVATE, "read_private", lambda fd, name, *_: records.get(name))
+    monkeypatch.setattr(host.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr("builtins.input", lambda _: "DATABASE PRODUCTION")
+    changes = []
+    volume = None
+    container = None
+
+    def run(*cmd):
+        nonlocal volume, container
+        if "config" in cmd:
+            return json.dumps({"services": {k: {"image": k} for k in ("db", "api")}})
+        if "image" in cmd:
+            return cmd[-1]
+        if "volume" in cmd:
+            if "ls" in cmd:
+                return host.VOLUME if volume else ""
+            if "create" in cmd:
+                changes.append("volume")
+                volume = json.loads(records["database-started"])["marker"]
+            return volume
+        if "ps" in cmd:
+            return "container" if container else ""
+        if "network" in cmd:
+            return json.dumps([{"Internal": True, "Containers": {"container": {}}}])
+        if "inspect" in cmd:
+            return json.dumps([container])
+        assert cmd[-1] == "db" and "--no-recreate" in cmd and "--no-build" in cmd
+        changes.append("create" if "create" in cmd else "up")
+        container = {
+            "Id": "container", "Image": "db", "Config": {"Labels": {"com.docker.compose.service": "db"}},
+            "HostConfig": {"PortBindings": {}, "NetworkMode": host.NETWORK},
+            "Mounts": [{"Name": host.VOLUME, "Destination": "/var/lib/postgresql/data"}],
+            "NetworkSettings": {"Networks": {host.NETWORK: {"IPAddress": "synthetic"}}},
+        }
+        return ""
+
+    def installer(cmd, **kwargs):
+        data = json.loads(kwargs["input"])
+        changes.append("verify" if data["verify_only"] else "install")
+        assert data["admin"] not in str(cmd) and data["admin"] not in str(kwargs["env"])
+        assert data["marker"] == volume and data["host"] == "synthetic"
+        return SimpleNamespace(returncode=0, stdout=b"BOOKPILE_DATABASE_VERIFIED")
+
+    def create(path, mode, content):
+        assert mode == 0o600 and path.name not in records
+        records[path.name] = content
+
+    machine = SimpleNamespace(ROOT=tmp_path, SERVER=SERVER, ENV={"PATH": ""}, run=run, create_file=create)
+    user = SimpleNamespace(name="fixture", home=tmp_path)
+    monkeypatch.setattr(host.subprocess, "run", installer)
+    host.database(machine, "plan", user, None, None)
+    volume = "foreign"
+    with pytest.raises(ValueError):
+        host.database(machine, "apply", user, None, None)
+    assert changes == []
+    volume = None
+    host.database(machine, "apply", user, None, None)
+    host.database(machine, "apply", user, None, None)
+    assert changes == ["volume", "create", "up", "install", "create", "up", "verify"]
+    volume = "substituted"
+    with pytest.raises(ValueError):
+        host.database(machine, "apply", user, None, None)

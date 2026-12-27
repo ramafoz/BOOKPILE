@@ -45,6 +45,14 @@ def verify(cur, head):
             "JOIN pg_roles p ON p.oid=m.roleid WHERE m.member=%s::regrole", (login,)
         ).fetchall()
         require(parents == [(group, False, True)])
+        # A harmless-looking direct membership must not inherit another role
+        # through a group altered after installation.
+        require(cur.execute(
+            "SELECT NOT (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR "
+            "rolreplication OR rolbypassrls) AND NOT EXISTS "
+            "(SELECT 1 FROM pg_auth_members WHERE member=pg_roles.oid) "
+            "FROM pg_roles WHERE rolname=%s", (group,)
+        ).fetchone() == (True,))
         app, backup = login == "bookpile_app", login == "bookpile_backup"
         for schema in ("public", "admin_audit"):
             require(not cur.execute("SELECT has_schema_privilege(%s,%s,'CREATE')",
