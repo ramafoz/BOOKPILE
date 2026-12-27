@@ -25,7 +25,7 @@ chmod 0700 "$fixture" "$fixture/data" "$fixture/defensive" "$fixture/srv"
 
 docker run --rm --network none \
     --user "$(id -u):$(id -g)" \
-    -e BOOKPILE_SITE_ADDRESS=:9080 \
+    -e BOOKPILE_EDGE_POLICY=staging -e BOOKPILE_SITE_ADDRESS=:9080 \
     -e BOOKPILE_TLS_EMAIL=fixture@example.invalid \
     -e BOOKPILE_DEPLOYMENT_REVISION="$revision" \
     -v "$fixture/Caddyfile:/etc/caddy/Caddyfile:ro" \
@@ -37,7 +37,7 @@ docker run --rm --network none \
 
 docker run -d --name "$container" --network none \
     --user "$(id -u):$(id -g)" \
-    -e BOOKPILE_SITE_ADDRESS=:9080 \
+    -e BOOKPILE_EDGE_POLICY=staging -e BOOKPILE_SITE_ADDRESS=:9080 \
     -e BOOKPILE_TLS_EMAIL=fixture@example.invalid \
     -e BOOKPILE_DEPLOYMENT_REVISION="$revision" \
     -v "$fixture/Caddyfile:/etc/caddy/Caddyfile:ro" \

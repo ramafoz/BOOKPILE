@@ -319,7 +319,10 @@ constitute implementation or authorization to change a host.
   and [group activation](server/SERVER_PRODUCTION_RUNBOOK.md#controlled-host-activation)
   tested in simulation. [SSH policy and provider checks](server/SERVER_PRODUCTION_RUNBOOK.md#ssh-and-provider-firewall)
   prepared for rehearsal. [D6 edge phase](server/SERVER_OPERATIONS_AND_SECURITY.md#bound-host-edge-phase)
-  tested in simulation. Live installation and verification remain open.
+  tested in simulation. [Restricted rehearsal access](server/SERVER_PRODUCTION_RUNBOOK.md#restricted-rehearsal-access)
+  prepared for production. [Private configuration](server/SERVER_PRODUCTION_RUNBOOK.md#separate-application-configuration)
+  tested with synthetic inputs. [First database installation](server/SERVER_PRODUCTION_RUNBOOK.md#first-production-database)
+  prepared for rehearsal. Live installation and verification remain open.
 - [ ] 2. Verify independent data, credentials and provider permissions,
   including denial from staging, Local, CI and tests.
 
@@ -327,6 +330,8 @@ constitute implementation or authorization to change a host.
 
 - [ ] 3. Publish scanned private GHCR releases via GitHub Actions and
   promote exactly the digests accepted in staging.
+  [Manual candidate publication](server/SERVER_RELEASE_PUBLICATION.md)
+  tested offline. Private registry rehearsal and promotion remain open.
 - [ ] 4. Rehearse verified updates, compatible rollback and failure handling
   under the [delivery protocol](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#delivery-rehearsal).
 - [ ] 5. Verify encrypted daily backups, 29-day retention and isolated

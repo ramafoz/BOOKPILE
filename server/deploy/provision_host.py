@@ -442,7 +442,7 @@ def provision(mode, target, user, phase="foundation"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--phase", choices=("foundation", "components", "ssh", "activation", "edge"), default="foundation")
+    parser.add_argument("--phase", choices=("foundation", "components", "ssh", "activation", "edge", "private", "database"), default="foundation")
     parser.add_argument("--target", choices=("staging", "production"), required=True)
     parser.add_argument("--operator", required=True, help="existing trusted Linux login")
     parser.add_argument("--edge-action", help="one D6 installation or enable action")
@@ -457,7 +457,11 @@ def main():
     os.umask(0o077)
     mode = args.mode or "inspect"
     user = operator(args.operator)
-    if args.phase == "edge":
+    if args.phase in ("private", "database"):
+        import runpy
+        private = runpy.run_path(str(SERVER / f"deploy/provision_{args.phase}.py"))
+        private["configure"](sys.modules[__name__], mode, args.target, user)
+    elif args.phase == "edge":
         import runpy
         edge = runpy.run_path(str(SERVER / "deploy/provision_edge.py"))
         edge["provision_edge"](sys.modules[__name__], mode, args.target, args.edge_action)

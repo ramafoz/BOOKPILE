@@ -1,0 +1,58 @@
+name: Private Server candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Prepare an empty package or publish after verifying private access
+        required: true
+        type: choice
+        options:
+          - prepare
+          - publish-private
+      commit:
+        description: Approved full main commit with successful push CI
+        required: true
+        type: string
+      previous:
+        description: Previous accepted manifest digest (sha256:...) or initial
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: bookpile-server-publication
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'ramafoz/BOOKPILE' && github.ref == 'refs/heads/main' && inputs.commit == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install checksum-verified Trivy
+        if: inputs.operation == 'publish-private'
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o scanner.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  scanner.tar.gz' | sha256sum --check
+          mkdir scanner
+          tar -xzf scanner.tar.gz -C scanner trivy
+          echo "$RUNNER_TEMP/scanner" >> "$GITHUB_PATH"
+      - name: Build, scan and publish private candidate
+        env:
+          OPERATION: ${{ inputs.operation }}
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_SHA: ${{ inputs.commit }}
+          PREVIOUS_MANIFEST: ${{ inputs.previous }}
+        run: python3 -I -B server/scripts/publish-release.py
