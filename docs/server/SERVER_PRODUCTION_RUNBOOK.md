@@ -469,6 +469,43 @@ Install and enable the reviewed timers under `server/deploy/systemd` after
 following `SERVER_OPERATIONS_AND_SECURITY.md`. Connect failed units to the
 selected alert route; timers without observed failures are not monitoring.
 
+### Restricted rehearsal access
+
+Keep the provider restriction in place until the reviewed web image has
+passed independent negative checks. Use the image default command. Do not
+override it or the environment from a shell. Check the host marker, target,
+DNS and final HTTPS origin independently before starting Compose. The web
+entry script permits ungated staging only at its existing canonical origin.
+Production requires a distinct HTTPS hostname and a bcrypt verifier. Missing
+or inconsistent settings stop startup. There is no public production mode
+in this release. Removing the gate requires separate launch authorization
+and a reviewed change. Never select staging to bypass it.
+
+Use a unique, random temporary password kept in the operator password manager,
+separate from BOOKPILE and provider credentials. Generate the verifier with
+interactive `caddy hash-password` from the reviewed image on the trusted host
+(bcrypt cost 10–14). Never pass plaintext as an argument or environment value.
+Store only the verifier in single quotes under `BOOKPILE_REHEARSAL_HASH` in
+the protected production Compose file of environment values, outside the
+application runtime file. Single quotes preserve dollar signs. Do not publish
+rendered Compose, Caddy configuration, container inspection or credentials.
+
+The browser prompts for user `rehearsal` over HTTPS before application access.
+Use a dedicated browser profile and close it after testing. Caddy removes
+Authorization before proxying. BOOKPILE sessions, CSRF, passkeys and roles
+remain independently required. No anonymous API or health exception exists.
+The internal Docker readiness probe goes directly to the API. During rehearsal
+do not send the password to external monitors or interpret an anonymous 401
+as application readiness.
+
+Before widening access, verify from an independent client that the root,
+assets, admin page, API and both health paths challenge with HTTP 401 without
+credentials and with invalid credentials. Verify the correct gate password
+loads the SPA and health endpoints but cannot access private data on its own.
+Check login, passkeys and logout on the final origin in the planned operator
+session. Record only outcomes. Stop on any discrepancy. These live checks
+remain pending.
+
 ## Preflight and build
 
 Run from the repository root:

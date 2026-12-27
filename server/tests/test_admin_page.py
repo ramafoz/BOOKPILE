@@ -1,5 +1,7 @@
 import os
 import socket
+import secrets
+import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from subprocess import Popen
@@ -26,10 +28,11 @@ LOGIN = {"identifier": "test_operator", "password": "disposable test password"}
 SPA = "<html>Server SPA fixture</html>"
 
 
-@pytest.fixture(params=["api", "caddy"])
+@pytest.fixture(params=["api", "caddy", "restricted"])
 def browser(request, session, monkeypatch, tmp_path):
     caddy = os.getenv("BOOKPILE_TEST_CADDY")
-    through_edge = request.param == "caddy"
+    through_edge = request.param != "api"
+    restricted = request.param == "restricted"
     if through_edge and not caddy:
         pytest.skip("Set BOOKPILE_TEST_CADDY to exercise the real Caddy route")
 
@@ -58,6 +61,21 @@ def browser(request, session, monkeypatch, tmp_path):
                     yield client, ELIGIBILITY_PATH
                 return
 
+            password = secrets.token_urlsafe(24)
+            verifier = ""
+            if restricted:
+                verifier = subprocess.run(
+                    [caddy, "hash-password"], input=password.encode(), capture_output=True,
+                    check=True,
+                ).stdout.decode().strip()
+
+                @app.middleware("http")
+                async def reject_leaked_credentials(request, call_next):
+                    if "authorization" in request.headers:
+                        from fastapi.responses import Response
+                        return Response(status_code=400)
+                    return await call_next(request)
+
             web_root = tmp_path / "srv"
             web_root.mkdir()
             (web_root / "index.html").write_text(SPA, encoding="utf-8")
@@ -83,6 +101,8 @@ def browser(request, session, monkeypatch, tmp_path):
                 stdout=log, stderr=log,
                 env={
                     **os.environ,
+                    "BOOKPILE_EDGE_POLICY": "production" if restricted else "staging",
+                    "BOOKPILE_REHEARSAL_HASH": verifier,
                     "BOOKPILE_SITE_ADDRESS": origin,
                     "BOOKPILE_TLS_EMAIL": "fixture@example.invalid",
                     "BOOKPILE_DEPLOYMENT_REVISION": "test",
@@ -99,13 +119,24 @@ def browser(request, session, monkeypatch, tmp_path):
                         deadline = monotonic() + 10
                         while monotonic() < deadline and proxy.poll() is None:
                             try:
-                                if server.started and client.get("/").status_code == 200:
+                                if server.started and client.get("/").status_code == (401 if restricted else 200):
                                     break
                             except httpx.TransportError:
                                 pass
                             sleep(0.05)
                         else:
                             pytest.fail("Caddy or the disposable API did not start")
+                        if restricted:
+                            for route in ("/", "/assets/app.js", PAGE_PATH, "/api/v1/auth/me",
+                                          "/health/live", "/health/ready", "/.env"):
+                                denied = client.get(route)
+                                assert denied.status_code == 401
+                                assert denied.headers["www-authenticate"].startswith("Basic")
+                            assert client.get("/", auth=("rehearsal", "wrong")).status_code == 401
+                            client.auth = ("rehearsal", password)
+                            assert client.get("/").text == SPA
+                            assert client.get("/health/live").status_code == 200
+                            assert client.get("/api/v1/auth/me").status_code == 401
                         yield client, PAGE_PATH
                 finally:
                     proxy.terminate()

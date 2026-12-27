@@ -16,6 +16,7 @@ COPY --chmod=0555 server/scripts/migrate-caddy-access-log-rolls.sh \
     /usr/local/bin/migrate-caddy-access-log-rolls
 COPY --from=builder --chown=bookpile:bookpile /build/dist/server /srv
 
+COPY --chmod=0555 server/docker/start-web.sh /usr/local/bin/start-web
 USER bookpile
 EXPOSE 8080 8443
-CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+CMD ["/usr/local/bin/start-web"]
