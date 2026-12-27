@@ -330,6 +330,8 @@ constitute implementation or authorization to change a host.
 
 - [ ] 3. Publish scanned private GHCR releases via GitHub Actions and
   promote exactly the digests accepted in staging.
+  [Manual candidate publication](server/SERVER_RELEASE_PUBLICATION.md)
+  tested offline. Private registry rehearsal and promotion remain open.
 - [ ] 4. Rehearse verified updates, compatible rollback and failure handling
   under the [delivery protocol](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#delivery-rehearsal).
 - [ ] 5. Verify encrypted daily backups, 29-day retention and isolated
