@@ -5,8 +5,20 @@
 	email {$BOOKPILE_TLS_EMAIL}
 }
 
-{$BOOKPILE_SITE_ADDRESS} {
+# Only the image entry script selects the staging policy on a deployed host.
+(gate-staging) {
 	encode zstd gzip
+}
+
+(gate-production) {
+	encode zstd gzip
+	basic_auth {
+		rehearsal {$BOOKPILE_REHEARSAL_HASH}
+	}
+}
+
+{$BOOKPILE_SITE_ADDRESS} {
+	import gate-{$BOOKPILE_EDGE_POLICY:production}
 
 	# Keep short-lived edge evidence without retaining headers, cookies or query
 	# strings. API and health traffic has its own normalized application log.
@@ -21,6 +33,7 @@
 			roll_keep_for 336h
 		}
 		format filter {
+			user_id delete
 			request>uri delete
 			request>headers delete
 			resp_headers delete
@@ -99,6 +112,7 @@
 
 	handle /api/* {
 		reverse_proxy api:8100 {
+			header_up -Authorization
 			transport http {
 				dial_timeout 5s
 				response_header_timeout 15m
@@ -109,7 +123,9 @@
 	handle /health* {
 		# Caddy ignores client-supplied X-Forwarded-* values by default. The API
 		# accepts its sanitized address only from configured private proxy CIDRs.
-		reverse_proxy api:8100
+		reverse_proxy api:8100 {
+			header_up -Authorization
+		}
 	}
 
 	@admin_page path /admin-access /admin-access/*
@@ -117,6 +133,7 @@
 		route {
 			header >Cache-Control "private, no-store"
 			forward_auth api:8100 {
+				header_up -Authorization
 				uri /internal/admin-page-eligibility?
 			}
 			root * /srv
