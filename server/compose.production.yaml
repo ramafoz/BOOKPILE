@@ -58,7 +58,6 @@ services:
     build:
       context: ..
       dockerfile: server/docker/api.Dockerfile
-    <<: *api-environment
     environment:
       BOOKPILE_SERVER_DATABASE_URL: ${BOOKPILE_SERVER_MIGRATOR_DATABASE_URL:-${BOOKPILE_SERVER_DATABASE_URL}}
     command: ["alembic", "-c", "/app/alembic.ini", "upgrade", "head"]
@@ -277,6 +276,8 @@ services:
     restart: unless-stopped
     read_only: true
     environment:
+      BOOKPILE_SERVER_ENVIRONMENT: ${BOOKPILE_SERVER_ENVIRONMENT:?Set BOOKPILE_SERVER_ENVIRONMENT}
+      BOOKPILE_REHEARSAL_HASH: ${BOOKPILE_REHEARSAL_HASH:-}
       BOOKPILE_SITE_ADDRESS: ${BOOKPILE_SITE_ADDRESS:?Set BOOKPILE_SITE_ADDRESS}
       BOOKPILE_TLS_EMAIL: ${BOOKPILE_TLS_EMAIL:?Set BOOKPILE_TLS_EMAIL}
       BOOKPILE_DEPLOYMENT_REVISION: ${BOOKPILE_SERVER_DEPLOYMENT_REVISION:?Set BOOKPILE_SERVER_DEPLOYMENT_REVISION}

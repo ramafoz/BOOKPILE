@@ -3,6 +3,7 @@
 These are the active hosted Server operational contracts and runbooks:
 
 - [Operations and security](SERVER_OPERATIONS_AND_SECURITY.md)
+- [Private candidate publication](SERVER_RELEASE_PUBLICATION.md)
 - [Production rehearsal runbook](SERVER_PRODUCTION_RUNBOOK.md)
 - [Operational backup and recovery](SERVER_OPERATIONAL_BACKUP.md)
 - [Private object storage](SERVER_PRIVATE_OBJECT_STORAGE.md)
