@@ -10,6 +10,7 @@ Documentation has one status authority:
 Other documentation has a narrower role:
 
 - [Server private-beta architecture](adr/0019-server-private-beta-architecture.md) records the hosting, delivery, recovery and maintenance decisions.
+- [Private Server candidate publication](server/SERVER_RELEASE_PUBLICATION.md) covers manual builds and registry verification.
 - [Server acceptance scope](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md) defines representative testing and accepted trade-offs.
 - [`LOG_RETENTION_AND_INVESTIGATION_POLICY.md`](LOG_RETENTION_AND_INVESTIGATION_POLICY.md)
   is the binding hosted-log field, expiry and access contract. Completion and
