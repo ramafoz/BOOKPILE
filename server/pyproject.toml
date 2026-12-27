@@ -19,7 +19,7 @@ dependencies = [
   "pydantic-settings==2.10.1",
   "pillow==13.0.0",
   "pillow-heif==1.4.0",
-  "python-multipart==0.0.34",
+  "python-multipart==0.0.37",
   "pyrage==1.4.0",
   "sentry-sdk==2.66.1",
   "sqlalchemy==2.0.59",
