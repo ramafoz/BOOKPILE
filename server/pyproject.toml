@@ -13,7 +13,7 @@ dependencies = [
   "boto3==1.43.127",
   "cryptography==50.0.2",
   "email-validator==2.3.0",
-  "fastapi==0.115.14",
+  "fastapi==0.169.0",
   "httpx==0.28.1",
   "psycopg[binary]==3.2.13",
   "pydantic-settings==2.10.1",
@@ -23,6 +23,7 @@ dependencies = [
   "pyrage==1.4.0",
   "sentry-sdk==2.66.1",
   "sqlalchemy==2.0.59",
+  "starlette==1.11.2",
   "uvicorn[standard]==0.34.3",
   "webauthn==3.0.1",
 ]

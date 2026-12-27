@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -774,8 +774,8 @@ def test_system_admin_and_ordinary_nonmembers_receive_identical_library_denials(
         "deletion_id": tombstone.id,
     }
     routes = [
-        route for route in client.app.routes
-        if isinstance(route, APIRoute) and (
+        route for route in iter_route_contexts(client.app.routes)
+        if isinstance(route.original_route, APIRoute) and (
             route.path.startswith("/api/v1/libraries/{library_id}")
             or route.path.startswith("/api/v1/account/deleted-libraries/{deletion_id}")
         )

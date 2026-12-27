@@ -11,6 +11,26 @@ after deployment. Leave existing hosts on their reviewed configuration until
 separate adoption approval. The foundation prepares the console group and
 boot directory. The manual group procedure below applies to legacy setups.
 
+## Server framework review 2026-12-27
+
+The private candidate from `a042bcd` was published and its three scan
+reports and inventories verified against the manifest. This records a
+publication rehearsal only. Keep the reports private. PRs #247 and #248
+updated multipart parsing and frontend tooling through `0830e3b`.
+
+Server now pins FastAPI 0.169.0 and Starlette 1.11.2 together. The former
+FastAPI constraint excluded the Starlette correction for file downloads.
+Local retains its own dependencies. No database or API change is intended.
+The local comparison with `0830e3b` matched all 119 route entries by path,
+method set and name. Authorization, CSRF and rate-limit inventory tests
+use effective route contexts to include nested routers and their prefixes.
+Request logs resolve registered templates with the same prefixes and
+fall back to `unmatched` without logging raw paths. Stream tests keep
+the client connected while simulating cancellation and lease loss.
+Verify downloads and uploads in the Server suite and inspect the next
+private scan before making a release decision. Updating source pins does
+not change the published images or establish staging acceptance.
+
 ## Dependency review 2026-12-23
 
 **Staging acceptance at `55ae7bd` (#229).** The operator confirmed a
