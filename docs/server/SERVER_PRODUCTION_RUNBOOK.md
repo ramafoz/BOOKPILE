@@ -473,8 +473,11 @@ The seven operator-owned files under `server/` separate role preparation,
 audit writer/verifier/retention, application runtime, backup and Compose
 deployment. The assistant generates independent internal passwords, rate
 limiting and outbox secrets, the backup encryption secret and the evidence
-key. The deployment file selects `.env.production.runtime` explicitly and
-enables separated roles. The application receives the restricted app URL.
+key. The deployment file enables separated roles and selects
+`.env.production.runtime` through both `BOOKPILE_A3_RUNTIME_ENV_FILE` for
+controlled deployment and `BOOKPILE_ENV_FILE` for direct Compose resolution.
+Only the deployment wrapper may export `BOOKPILE_RUNTIME_ENV_FILE`. Never
+run the staging deployment wrapper on production. The application receives the restricted app URL.
 Never override the selected runtime from the shell. Preserve existing
 defensive template defaults pending the corresponding activation reviews.
 

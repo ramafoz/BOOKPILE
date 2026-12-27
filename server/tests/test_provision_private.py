@@ -40,7 +40,11 @@ def test_separation_and_consistency():
     roles, runtime, backup, deploy = [
         module.parse(files[name].decode()) for name in
         (module.ROLES, module.RUNTIME, ".env.backup", ".env.production")]
-    assert deploy["BOOKPILE_RUNTIME_ENV_FILE"] == module.RUNTIME
+    assert "BOOKPILE_RUNTIME_ENV_FILE" not in deploy
+    assert deploy["BOOKPILE_A3_RUNTIME_ENV_FILE"] == module.RUNTIME
+    assert deploy["BOOKPILE_ENV_FILE"] == module.RUNTIME
+    compose = (module.DEPLOY.parent / "compose.production.yaml").read_text()
+    assert "${BOOKPILE_RUNTIME_ENV_FILE:-${BOOKPILE_ENV_FILE:-.env.production}}" in compose
     assert deploy["BOOKPILE_A3_DATABASE_ROLES_ENABLED"] == "true"
     assert runtime[module.DB] == deploy[module.APP + "APP_DATABASE_URL"] == module.database(
         "bookpile_app", roles["BOOKPILE_DATABASE_APP_PASSWORD"])

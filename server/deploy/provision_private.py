@@ -169,7 +169,9 @@ def generate(previous, ask=hidden):
         APP + "PUBLIC_BASE_URL": "https://" + domain, DB: app_url,
         APP + "APP_DATABASE_URL": app_url, APP + "MIGRATOR_DATABASE_URL": migrator,
         "BOOKPILE_POSTGRES_PASSWORD": password, "BOOKPILE_A3_DATABASE_ROLES_ENABLED": "true",
-        "BOOKPILE_RUNTIME_ENV_FILE": ".env.production.runtime",
+        # Compose fallback for direct invocations. The wrapper alone exports
+        # BOOKPILE_RUNTIME_ENV_FILE from the reviewed A3 selector.
+        "BOOKPILE_ENV_FILE": RUNTIME, "BOOKPILE_A3_RUNTIME_ENV_FILE": RUNTIME,
         "BOOKPILE_SITE_ADDRESS": "https://" + domain,
         "BOOKPILE_TLS_EMAIL": entry(old, "BOOKPILE_TLS_EMAIL", EMAIL),
         "BOOKPILE_REHEARSAL_HASH": entry(old, "BOOKPILE_REHEARSAL_HASH", HASH),
