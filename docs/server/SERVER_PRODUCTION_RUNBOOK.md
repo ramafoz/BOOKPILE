@@ -427,47 +427,82 @@ results. Do not run all nine services as a smoke test.
 
 ### Separate application configuration
 
-Only after separate approval, check out the approved revision and create
-private configuration from reviewed examples. The commands below assume
-a fresh production checkout with no live configuration. Never overwrite
-existing files. Use a private umask before creating files.
+The private phase is an offline, first-install tool for a **new production**
+host only. It never adopts staging or existing configuration. Finish the
+foundation, verify the production marker and the reviewed operator checkout
+at `/opt/bookpile`, and prepare the inactive components first. Run the same
+reviewed installer revision throughout preparation. Use the trusted operator
+login with sudo, a private interactive terminal and no session recording.
+Never paste answers, environment files, resolved Compose output or hashes
+into tickets, chat or logs.
+
+From the reviewed checkout, inspect without entering any values:
 
 ```bash
-umask 077
-cp -n server/.env.production.example server/.env.production
+sudo bash server/deploy/provision-ubuntu-host.sh --phase private --target production --operator "$(id -un)" --plan
 ```
 
-Replace every example value. Separately copy `.env.backup.example` to
-`.env.backup`, mode `600`; API services never receive those secrets. Set the deployment revision to the exact commit;
-use the final HTTPS origin and bare allowed hostname; create independent random
-secrets of at least 32 characters; and use one new PostgreSQL password in both
-the Compose variable and encoded database URL. Never reuse development,
-staging or test credentials. Keep API documentation disabled and secure cookies
-enabled. `openssl rand -hex 32` creates URL-safe secrets. The real env file is
-ignored by Git and must also be protected and backed up as a secret.
+The default inspection and plan verify completed blocks and list outstanding
+files. A partial count is **not** readiness. No database, Docker or provider
+operation runs. After explicit authorization to create private configuration,
+replace `--plan` with `--apply` and confirm `CONFIGURE PRODUCTION`. The
+assistant hides all values and refuses an echoing fallback. Cancel with Ctrl+C
+if unsure. There is no overwrite, adoption, rotation or reset option.
 
-For Phase 9F use the staging pair instead:
+Prepare the following inputs before applying:
 
-```bash
-umask 077
-cp -n server/.env.staging.example server/.env.staging
-cp -n server/.env.staging.backup.example server/.env.staging.backup
-```
+- The approved full 40-character release SHA, bare final hostname and reviewed
+  private IPv4 proxy network in CIDR notation. Never copy the example network.
+- Production Sentry DSN, SMTP host, username, password and From address,
+  operator and account-review addresses. The template uses STARTTLS on 587.
+- Private S3 endpoint, region, bucket and application key pair. Have a
+  **different** read-only key pair for backup reads and a separate B2 endpoint,
+  region, locked bucket and backup credentials. If the provider cannot supply
+  independent source credentials, stop for the ADR 0019 decision. No exception
+  is implicit. Distinct strings do not prove permissions or isolation.
+- TLS contact address and the temporary Caddy bcrypt verifier described below.
+  Supply values literally without surrounding quotes. Single quotes, backslashes,
+  controls and leading or trailing whitespace are unsupported. Never modify
+  credentials to make them fit.
+- Eight production Healthchecks ping UUIDs without URLs. Check quota before
+  provisioning. Backup, maintenance, operations, deep-check and capacity each
+  use one file. Audit, warning and critical alerts each use the same check
+  for opening and recovery, producing six more files.
 
-The staging file selects both paths for Compose. In every command below replace
-`server/.env.production` with `server/.env.staging`. Never copy staging secrets
-into the later production files. The completed initial staging acceptance is
-preserved in the historical
-[`SERVER_STAGING_PROVISIONING_CHECKLIST.md`](../old/SERVER_STAGING_PROVISIONING_CHECKLIST.md);
-use `SERVER_OPERATIONS_AND_SECURITY.md` and the master work plan for current
-operations and gates.
+The seven operator-owned files under `server/` separate role preparation,
+audit writer/verifier/retention, application runtime, backup and Compose
+deployment. The assistant generates independent internal passwords, rate
+limiting and outbox secrets, the backup encryption secret and the evidence
+key. The deployment file enables separated roles and selects
+`.env.production.runtime` through both `BOOKPILE_A3_RUNTIME_ENV_FILE` for
+controlled deployment and `BOOKPILE_ENV_FILE` for direct Compose resolution.
+Only the deployment wrapper may export `BOOKPILE_RUNTIME_ENV_FILE`. Never
+run the staging deployment wrapper on production. The application receives the restricted app URL.
+Never override the selected runtime from the shell. Preserve existing
+defensive template defaults pending the corresponding activation reviews.
 
-Before certificate issuance, point DNS at the host and allow inbound TCP 80/443
-only. Never publish 5432 or 8100.
+The eleven curl files and evidence key are root-owned under `/etc/bookpile`.
+All nineteen files require mode 0600. A separate root-only ordered digest
+receipt (`private-configuration.sha256`) records completed files without
+duplicating their values. Preserve the receipt. It is not a recovery kit.
+Before relying on encrypted data, include the required secrets in the two
+independent encrypted recovery kits under the delivery protocol.
 
-Install and enable the reviewed timers under `server/deploy/systemd` after
-following `SERVER_OPERATIONS_AND_SECURITY.md`. Connect failed units to the
-selected alert route; timers without observed failures are not monitoring.
+After interruption, repeat inspection with the same revision. Resume only
+a verified prefix. Unfinished prompt groups need re-entry. A crash during a
+write may leave an unrecorded file or partial receipt. Stop for manual review
+on any mismatch, missing recorded file or unsafe metadata. Never delete
+the receipt or regenerate missing keys as a workaround. This phase ends at
+initial preparation and refuses an activation marker. It is not a recurring
+post-deployment check.
+
+Require 19 of 19 on reinspection. This proves local configuration consistency
+only. PostgreSQL role bootstrap (including backup), effective container
+permissions, provider isolation and independent access-denial evidence remain
+separate. **Do not run the historical build/start examples below as a fresh
+production installation procedure.** Wait for the reviewed database sequence,
+immutable release and explicit deployment approval. The existing staging
+procedure remains independent.
 
 ### Restricted rehearsal access
 

@@ -320,7 +320,8 @@ constitute implementation or authorization to change a host.
   tested in simulation. [SSH policy and provider checks](server/SERVER_PRODUCTION_RUNBOOK.md#ssh-and-provider-firewall)
   prepared for rehearsal. [D6 edge phase](server/SERVER_OPERATIONS_AND_SECURITY.md#bound-host-edge-phase)
   tested in simulation. [Restricted rehearsal access](server/SERVER_PRODUCTION_RUNBOOK.md#restricted-rehearsal-access)
-  prepared for production. Live installation and verification remain open.
+  prepared for production. [Private configuration](server/SERVER_PRODUCTION_RUNBOOK.md#separate-application-configuration)
+  tested with synthetic inputs. Database bootstrap, live installation and verification remain open.
 - [ ] 2. Verify independent data, credentials and provider permissions,
   including denial from staging, Local, CI and tests.
 
