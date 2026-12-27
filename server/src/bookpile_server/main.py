@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.routing import iter_route_contexts
 
 from .api.admin_page import router as admin_page_router
 from .api.routes.catalogue import router as catalogue_router
@@ -194,7 +195,7 @@ def create_app(*, rate_limit_session_factory=SessionFactory) -> FastAPI:
             )
         finally:
             route = request.scope.get("route")
-            route_path = getattr(route, "path", "unmatched")
+            route_path = route_templates.get(id(route), "unmatched")
             content_length = (
                 response.headers.get("content-length") if response else None
             )
@@ -278,6 +279,13 @@ def create_app(*, rate_limit_session_factory=SessionFactory) -> FastAPI:
             },
         )
 
+    # Included routes in the request scope lack their router prefixes.
+    # Only log registered templates, never a request path or its parameters.
+    route_templates = {
+        id(context.original_route): context.path
+        for context in iter_route_contexts(app.routes)
+        if context.path
+    }
     return app
 
 

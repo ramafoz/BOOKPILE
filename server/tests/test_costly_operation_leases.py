@@ -220,7 +220,7 @@ def test_lease_failure_cancels_a_blocked_send(tmp_path: Path) -> None:
         send_started = asyncio.Event()
 
         async def receive():
-            return {"type": "http.disconnect"}
+            await anyio.sleep_forever()  # Keep the client connected until the tested interruption.
 
         async def blocked_send(_message) -> None:
             send_started.set()
@@ -272,7 +272,7 @@ def test_response_cancellation_awaits_the_blocked_send_before_cleanup(
         send_finished = asyncio.Event()
 
         async def receive():
-            return {"type": "http.disconnect"}
+            await anyio.sleep_forever()  # Keep the client connected until the tested interruption.
 
         async def blocked_send(_message) -> None:
             send_started.set()
@@ -323,7 +323,7 @@ def test_lease_failure_interrupts_stream_and_still_cleans_up(
 
     async def invoke() -> None:
         async def receive():
-            return {"type": "http.disconnect"}
+            await anyio.sleep_forever()  # Keep the client connected until the tested interruption.
 
         async def slow_send(_message) -> None:
             import anyio

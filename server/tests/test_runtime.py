@@ -310,6 +310,15 @@ def test_production_healthcheck_uses_the_configured_trusted_host() -> None:
     assert "headers={'Host': host}" in compose
 
 
+def test_request_log_preserves_router_prefix_without_library_id(client, caplog) -> None:
+    library_id = "00000000-0000-4000-8000-000000000001"
+    with caplog.at_level(logging.INFO, logger="bookpile.requests"):
+        client.get(f"/api/v1/libraries/{library_id}/exports/portable")
+    record = next(record for record in caplog.records if record.name == "bookpile.requests")
+    assert json.loads(record.message)["route"] == "/api/v1/libraries/{library_id}/exports/portable"
+    assert library_id not in record.message
+
+
 def test_request_log_uses_route_template_and_omits_query(client, caplog) -> None:
     with caplog.at_level(logging.INFO, logger="bookpile.requests"):
         response = client.get("/health/live?secret=must-not-appear")

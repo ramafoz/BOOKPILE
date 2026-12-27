@@ -8,6 +8,7 @@ import cbor2
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import Response
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import delete, select
@@ -1249,10 +1250,11 @@ def test_admin_api_route_inventory_has_authorization_evidence():
         "/api/v1/admin/security-cases/events": test_security_case_route_authorization_matrix,
         "/api/v1/admin/security-cases/reveal": test_security_case_route_authorization_matrix,
     }
-    registered = {route.path for route in create_app().routes if route.path.startswith("/api/v1/admin/")}
+    contexts = list(iter_route_contexts(create_app().routes))
+    registered = {route.path for route in contexts if route.path.startswith("/api/v1/admin/")}
     assert registered == set(routes)
     assert all(callable(test) for test in routes.values())
-    assert all("POST" in route.methods for route in create_app().routes if route.path in registered)
+    assert all("POST" in route.methods for route in contexts if route.path in registered)
 
 
 def test_account_directory_paginates_and_returns_only_account_facts(operator, session):

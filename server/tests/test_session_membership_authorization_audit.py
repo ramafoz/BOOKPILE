@@ -3,7 +3,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi.dependencies.models import Dependant
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -49,7 +49,7 @@ def _add_user(session: Session, username: str) -> User:
     return user
 
 
-def _dependency_names(route: APIRoute) -> set[str]:
+def _dependency_names(route: RouteContext) -> set[str]:
     names: set[str] = set()
 
     def visit(dependency: Dependant) -> None:
@@ -109,8 +109,8 @@ def test_every_authenticated_mutation_has_an_explicit_csrf_decision(
     client: TestClient,
 ) -> None:
     audited: set[tuple[str, str]] = set()
-    for route in client.app.routes:
-        if not isinstance(route, APIRoute):
+    for route in iter_route_contexts(client.app.routes):
+        if not isinstance(route.original_route, APIRoute):
             continue
         if not route.path.startswith("/api/v1"):
             continue

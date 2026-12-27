@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -285,7 +286,7 @@ def test_every_unsafe_route_has_an_explicit_mutation_disposition() -> None:
     app = main.create_app()
     unsafe_routes = {
         route.name
-        for route in app.routes
+        for route in iter_route_contexts(app.routes)
         if (getattr(route, "methods", set()) or set()) & unsafe_methods
     }
 
