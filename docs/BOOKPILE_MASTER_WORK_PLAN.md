@@ -332,7 +332,8 @@ constitute implementation or authorization to change a host.
   promote exactly the digests accepted in staging.
   [Manual candidate publication](server/SERVER_RELEASE_PUBLICATION.md)
   produced a private candidate. [Server dependency review](server/SERVER_OPERATIONS_AND_SECURITY.md#server-framework-review-2026-12-27)
-  is underway. Rescan the next candidate before acceptance and promotion.
+  and [runtime image updates](server/SERVER_RELEASE_PUBLICATION.md#runtime-image-checks)
+  precede the next private scan. Acceptance and promotion remain open.
 - [ ] 4. Rehearse verified updates, compatible rollback and failure handling
   under the [delivery protocol](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#delivery-rehearsal).
 - [ ] 5. Verify encrypted daily backups, 29-day retention and isolated
