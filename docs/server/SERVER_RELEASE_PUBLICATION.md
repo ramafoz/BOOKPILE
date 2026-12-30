@@ -177,6 +177,21 @@ against its published digest using existing operator access. Docker pulls,
 host credentials and host binding were simulated in tests. Real host
 retrieval, compatibility, acceptance and production use need separate evidence.
 
+## Docker 29 cache rehearsal
+
+On 2026-12-30 staging passed candidate preflight. The first cache attempt
+stopped after pulling the API. Docker 29.10 reported the manifest digest
+as the image ID and provided its matching descriptor. The original check
+expected the configuration ID. No deployment or acceptance occurred.
+
+Before any pull the revised helper verifies each registry manifest and
+configuration blob by digest, their binding and the Linux AMD64 platform.
+Local inspection still requires the exact repository digest and platform.
+A configuration ID is accepted directly. A manifest ID requires a matching
+descriptor (digest, media type and byte size). Any supplied descriptor must
+match. Reinstall the reviewed helper under separate authorization before
+retrying cache retrieval. Keep candidate three unchanged.
+
 ## Staging candidate deployment
 
 Staging only. Complete the cache rehearsal first. Install the matching

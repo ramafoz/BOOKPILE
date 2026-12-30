@@ -28,6 +28,15 @@ def digest(data):
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+def config_bytes(service):
+    return json.dumps(dict(os="linux", architecture="amd64", service=service)).encode()
+
+
+def manifest_bytes(config):
+    return json.dumps(dict(schemaVersion=2, config=dict(digest=config),
+                           mediaType="application/vnd.docker.distribution.manifest.v2+json")).encode()
+
+
 @pytest.fixture
 def bundle():
     commit, _, migration = release.CANDIDATES[VERSION]
@@ -35,8 +44,8 @@ def bundle():
                migration=migration, status="candidate", images={})
     files = {}
     for service in release.SERVICES:
-        config = digest(service.encode())
-        entry = dict(reference=release.IMAGE + "@" + digest(config.encode()), config=config, files={})
+        config = digest(config_bytes(service))
+        entry = dict(reference=release.IMAGE + "@" + digest(manifest_bytes(config)), config=config, files={})
         for kind in ("trivy", "cdx"):
             name = f"{service}.{kind}.json"
             content = json.dumps({"Metadata": {"ImageID": config}, "bomFormat": "CycloneDX",
@@ -163,7 +172,10 @@ def test_private_host_binding(monkeypatch, marker, mode):
                 release.host_auth()
 
 
-@pytest.mark.parametrize("failure", ["none", "pull", "Id", "RepoDigests", "Architecture"])
+@pytest.mark.parametrize("failure", [
+    "none", "docker29", "pull", "Id", "RepoDigests", "Architecture",
+    "missing", "digest", "mediaType", "size", "manifest", "config", "link",
+])
 def test_pull_only_and_cleanup(monkeypatch, tmp_path, bundle, capsys, failure):
     temporary = tempfile.TemporaryDirectory
     monkeypatch.setattr(release.tempfile, "TemporaryDirectory", lambda **kw: temporary(dir=tmp_path))
@@ -171,6 +183,23 @@ def test_pull_only_and_cleanup(monkeypatch, tmp_path, bundle, capsys, failure):
     monkeypatch.setattr(release, "evidence", lambda *_: bundle)
     images = release.validate(VERSION, bundle)
     calls = []
+    responses = {}
+    for service, image in images.items():
+        raw = manifest_bytes(image["config"] if failure != "link" else digest(b"other"))
+        if failure == "link":
+            image["reference"] = release.IMAGE + "@" + digest(raw)
+        responses["manifests/" + digest(raw)] = raw + (b" " if failure == "manifest" else b"")
+        responses["blobs/" + image["config"]] = config_bytes(service) + (b" " if failure == "config" else b"")
+    if failure == "link":
+        doc = json.loads(bundle["release/manifest.json"])
+        doc["images"] = images
+        bundle["release/manifest.json"] = json.dumps(doc).encode()
+
+    def request(path, auth):
+        assert auth == "fixture"
+        return responses[path.removeprefix("v2/" + release.PACKAGE + "/")]
+
+    monkeypatch.setattr(release, "request", request)
 
     def run(argv, **kwargs):
         assert argv[:2] == ["/usr/bin/docker", "--config"]
@@ -185,12 +214,20 @@ def test_pull_only_and_cleanup(monkeypatch, tmp_path, bundle, capsys, failure):
             return SimpleNamespace(returncode=int(failure == "pull"), stdout=b"")
         assert argv[3:] == ["image", "inspect", ref]
         info = dict(Id=image["config"], RepoDigests=[ref], Os="linux", Architecture="amd64")
-        if failure != "none":
+        if failure in ("docker29", "missing", "digest", "mediaType", "size"):
+            raw = manifest_bytes(image["config"])
+            info["Id"] = digest(raw)
+            if failure != "missing":
+                info["Descriptor"] = dict(digest=digest(raw), size=len(raw),
+                                          mediaType=json.loads(raw)["mediaType"])
+                if failure != "docker29":
+                    info["Descriptor"][failure] = "wrong"
+        elif failure != "none":
             info[failure] = "wrong"
         return SimpleNamespace(returncode=0, stdout=json.dumps([info]).encode())
 
     monkeypatch.setattr(release.subprocess, "run", run)
-    if failure == "none":
+    if failure in ("none", "docker29"):
         assert release.fetch(VERSION, AUTH) == images
         assert calls == ["pull", "image"] * 3
     else:

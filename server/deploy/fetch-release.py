@@ -147,8 +147,25 @@ def docker(directory, *args):
     return result.stdout
 
 
+def verify_registry_image(image, bearer):
+    prefix = "v2/" + PACKAGE + "/"
+    digest = image["reference"].split("@")[1]
+    raw = verified(request(prefix + "manifests/" + digest, bearer), digest)
+    manifest = json.loads(raw)
+    config = image["config"]
+    require(manifest["schemaVersion"] == 2 and manifest["config"]["digest"] == config,
+            "manifest configuration mismatch")
+    data = verified(request(prefix + "blobs/" + config, bearer), config)
+    platform = json.loads(data)
+    require(platform["os"] == "linux" and platform["architecture"] == "amd64",
+            "registry platform mismatch")
+    return {"digest": digest, "mediaType": manifest["mediaType"], "size": len(raw)}
+
+
 def fetch(version, auth):
-    images = validate(version, evidence(CANDIDATES[version][1], access(auth)))
+    bearer = access(auth)
+    images = validate(version, evidence(CANDIDATES[version][1], bearer))
+    descriptors = {name: verify_registry_image(image, bearer) for name, image in images.items()}
     with tempfile.TemporaryDirectory(dir="/run", prefix="bookpile-pull-") as directory:
         config = Path(directory) / "config.json"
         config.write_text(json.dumps({"auths": {"ghcr.io": {"auth": auth}}}), encoding="ascii")
@@ -157,7 +174,17 @@ def fetch(version, auth):
             ref = image["reference"]
             docker(directory, "pull", "--platform", "linux/amd64", ref)
             info, = json.loads(docker(directory, "image", "inspect", ref))
-            require(info["Id"] == image["config"] and ref in info["RepoDigests"]
+            # Classic stores identify the configuration. Docker 29 can identify
+            # the manifest instead, with its descriptor exposed by inspect.
+            expected = descriptors[service]
+            descriptor = info.get("Descriptor")
+            if descriptor is not None:
+                require(all(descriptor.get(k) == v for k, v in expected.items()),
+                        "local descriptor mismatch")
+            identity = info["Id"] == image["config"] or (
+                descriptor is not None and info["Id"] == expected["digest"]
+            )
+            require(identity and ref in info["RepoDigests"]
                     and info["Os"] == "linux" and info["Architecture"] == "amd64",
                     "local image mismatch")
             print(service, "verified")
