@@ -331,8 +331,9 @@ constitute implementation or authorization to change a host.
 - [ ] 3. Publish scanned private GHCR releases via GitHub Actions and
   promote exactly the digests accepted in staging.
   [Third private candidate](server/SERVER_RELEASE_PUBLICATION.md#third-candidate-2026-12-30)
-  published and compared. Host retrieval, staging acceptance and
-  production promotion remain open.
+  published and compared. [Cache-only retrieval](server/SERVER_RELEASE_PUBLICATION.md#staging-cache-rehearsal)
+  tested offline with private evidence readback on the workstation.
+  Host rehearsal, staging acceptance and production promotion remain open.
 - [ ] 4. Rehearse verified updates, compatible rollback and failure handling
   under the [delivery protocol](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#delivery-rehearsal).
 - [ ] 5. Verify encrypted daily backups, 29-day retention and isolated

@@ -1,0 +1,201 @@
+"""Offline release retrieval. Synthetic credentials and Docker responses only."""
+
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import stat
+import sys
+import tarfile
+import tempfile
+from types import SimpleNamespace
+from urllib.error import HTTPError
+from urllib.request import Request
+
+import pytest
+
+SPEC = importlib.util.spec_from_file_location(
+    "fetch_release", Path(__file__).parents[1] / "deploy/fetch-release.py"
+)
+release = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(release)
+VERSION = next(iter(release.CANDIDATES))
+AUTH = "fixture-only"
+
+
+def digest(data):
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+@pytest.fixture
+def bundle():
+    commit, _, migration = release.CANDIDATES[VERSION]
+    doc = dict(schema=1, platform="linux/amd64", version=VERSION, commit=commit,
+               migration=migration, status="candidate", images={})
+    files = {}
+    for service in release.SERVICES:
+        config = digest(service.encode())
+        entry = dict(reference=release.IMAGE + "@" + digest(config.encode()), config=config, files={})
+        for kind in ("trivy", "cdx"):
+            name = f"{service}.{kind}.json"
+            content = json.dumps({"Metadata": {"ImageID": config}, "bomFormat": "CycloneDX",
+                                  "components": [{"name": service}]}).encode()
+            files["release/" + name] = content
+            entry["files"][name] = digest(content)
+        doc["images"][service] = entry
+    files["release/manifest.json"] = json.dumps(doc).encode()
+    return files
+
+
+def test_preview_is_offline(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["fetch-release"])
+    monkeypatch.setattr(release, "host_auth", lambda: pytest.fail("read credentials"))
+    monkeypatch.setattr(release, "request", lambda *_: pytest.fail("contacted registry"))
+    release.main()
+    assert VERSION in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name,value", [
+    ("schema", 2), ("platform", "linux/arm64"), ("version", "other"),
+    ("commit", "0" * 40), ("migration", "other"), ("images", {}),
+])
+def test_reject_wrong_candidate(bundle, name, value):
+    doc = json.loads(bundle["release/manifest.json"])
+    doc[name] = value
+    bundle["release/manifest.json"] = json.dumps(doc).encode()
+    with pytest.raises(release.Refused):
+        release.validate(VERSION, bundle)
+
+
+def test_reject_mismatched_scan_even_with_valid_file_checksums(bundle):
+    doc = json.loads(bundle["release/manifest.json"])
+    doc["images"]["api"]["config"] = digest(b"other")
+    bundle["release/manifest.json"] = json.dumps(doc).encode()
+    with pytest.raises(release.Refused, match="scan identity"):
+        release.validate(VERSION, bundle)
+
+
+@pytest.mark.parametrize("ref", ["other.invalid/api@" + digest(b"x"), release.IMAGE + ":latest"])
+def test_reject_other_registry_or_tag(bundle, ref):
+    doc = json.loads(bundle["release/manifest.json"])
+    doc["images"]["api"]["reference"] = ref
+    bundle["release/manifest.json"] = json.dumps(doc).encode()
+    with pytest.raises(release.Refused):
+        release.validate(VERSION, bundle)
+
+
+@pytest.mark.parametrize("change", ["none", "manifest", "layer", "path", "missing", "file"])
+def test_evidence_chain(monkeypatch, bundle, change):
+    if change == "path":
+        bundle["../outside"] = b"unexpected"
+    if change == "missing":
+        del bundle["release/api.cdx.json"]
+    if change == "file":
+        bundle["release/backup.trivy.json"] = b"changed"
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w:gz") as archive:
+        for path, data in bundle.items():
+            member = tarfile.TarInfo(path)
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+    blob = output.getvalue()
+    raw = json.dumps(dict(schemaVersion=2, layers=[dict(digest=digest(blob))])).encode()
+    responses = iter([raw + b" " if change == "manifest" else raw,
+                      b"bad" if change == "layer" else blob])
+    monkeypatch.setattr(release, "request", lambda *_: next(responses))
+
+    def verify():
+        return release.validate(VERSION, release.evidence(digest(raw), AUTH))
+
+    if change == "none":
+        assert set(verify()) == set(release.SERVICES)
+    else:
+        with pytest.raises(release.Refused):
+            verify()
+
+
+@pytest.mark.parametrize("response", [200, 404, 500])
+def test_refuse_public_or_inconclusive(monkeypatch, response):
+    def anonymous(path, auth=None):
+        assert auth is None
+        if response == 200:
+            return b"{}"
+        raise HTTPError(path, response, "", {}, None)
+
+    monkeypatch.setattr(release, "request", anonymous)
+    with pytest.raises(release.Refused):
+        release.access(AUTH)
+
+
+def test_redirect_does_not_forward_authorization():
+    request = Request("https://ghcr.io/")
+    request.add_unredirected_header("Authorization", AUTH)
+    handler = release.RegistryRedirect()
+    redirect = handler.redirect_request(request, None, 307, "", {}, "https://cdn.invalid/")
+    assert not redirect.has_header("Authorization")
+    with pytest.raises(release.Refused):
+        handler.redirect_request(request, None, 302, "", {}, "http://cdn.invalid/")
+
+
+@pytest.mark.parametrize("marker,mode", [(b"production\n", 0o600), (b"staging\n", 0o644),
+                                         (b"staging\n", 0o600)])
+def test_private_host_binding(monkeypatch, marker, mode):
+    def metadata(path):
+        perms = stat.S_IFDIR | 0o755
+        if path.name in ("host-environment", "ghcr-staging"):
+            perms = stat.S_IFREG | (mode if path.name == "ghcr-staging" else 0o600)
+        return SimpleNamespace(st_mode=perms, st_uid=0, st_gid=0, st_size=16, st_nlink=1)
+
+    def contents(path):
+        if path.name == "host-environment":
+            return marker
+        assert marker == b"staging\n"
+        return b"fixture:synthetic"
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "lstat", metadata)
+        patch.setattr(Path, "read_bytes", contents)
+        if marker == b"staging\n" and mode == 0o600:
+            assert release.host_auth()
+        else:
+            with pytest.raises(release.Refused):
+                release.host_auth()
+
+
+@pytest.mark.parametrize("failure", ["none", "pull", "Id", "RepoDigests", "Architecture"])
+def test_pull_only_and_cleanup(monkeypatch, tmp_path, bundle, capsys, failure):
+    temporary = tempfile.TemporaryDirectory
+    monkeypatch.setattr(release.tempfile, "TemporaryDirectory", lambda **kw: temporary(dir=tmp_path))
+    monkeypatch.setattr(release, "access", lambda auth: "fixture")
+    monkeypatch.setattr(release, "evidence", lambda *_: bundle)
+    images = release.validate(VERSION, bundle)
+    calls = []
+
+    def run(argv, **kwargs):
+        assert argv[:2] == ["/usr/bin/docker", "--config"]
+        config = Path(argv[2]) / "config.json"
+        assert json.loads(config.read_bytes())["auths"]["ghcr.io"]["auth"] == AUTH
+        assert AUTH not in repr((argv, kwargs))
+        image = images[release.SERVICES[len(calls) // 2]]
+        ref = image["reference"]
+        calls.append(argv[3])
+        if argv[3] == "pull":
+            assert argv[4:] == ["--platform", "linux/amd64", ref]
+            return SimpleNamespace(returncode=int(failure == "pull"), stdout=b"")
+        assert argv[3:] == ["image", "inspect", ref]
+        info = dict(Id=image["config"], RepoDigests=[ref], Os="linux", Architecture="amd64")
+        if failure != "none":
+            info[failure] = "wrong"
+        return SimpleNamespace(returncode=0, stdout=json.dumps([info]).encode())
+
+    monkeypatch.setattr(release.subprocess, "run", run)
+    if failure == "none":
+        release.fetch(VERSION, AUTH)
+        assert calls == ["pull", "image"] * 3
+    else:
+        with pytest.raises(release.Refused):
+            release.fetch(VERSION, AUTH)
+        assert len(calls) <= 2
+    assert not list(tmp_path.iterdir())
+    assert AUTH not in str(capsys.readouterr())
