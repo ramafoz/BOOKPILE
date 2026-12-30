@@ -255,6 +255,34 @@ def test_rejects_non_table_catalogue_sources(tmp_path: Path, replacement: str) -
         adapt_local_v8(tmp_path)
 
 
+def test_extra_virtual_table_rejected_before_integrity_check(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "bookpile.db"
+    local_v8_database(source)
+    with closing(sqlite3.connect(source)) as db:
+        db.execute("CREATE VIRTUAL TABLE extra_search USING fts5(title)")
+    original = source.read_bytes()
+    archive = tmp_path / "local.zip"
+    create_backup(archive, source)
+    target = tmp_path / "isolated"
+    statements = []
+    connect = sqlite3.connect
+
+    def traced_connect(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+        connection.set_trace_callback(statements.append)
+        return connection
+
+    monkeypatch.setattr(local_zip.sqlite3, "connect", traced_connect)
+    with pytest.raises(LocalImportValidationError, match="ordinary tables"):
+        inspect_local_backup(archive, target)
+    assert not target.exists()
+    assert any("table_list" in sql.lower() for sql in statements)
+    assert not any("integrity_check" in sql.lower() for sql in statements)
+    with pytest.raises(LocalImportValidationError, match="ordinary tables"):
+        adapt_local_v8(tmp_path)
+    assert source.read_bytes() == original
+
+
 def test_local_reader_interrupts_sql_and_cleans_up(tmp_path: Path, monkeypatch) -> None:
     source = tmp_path / "source.db"
     local_v8_database(source)

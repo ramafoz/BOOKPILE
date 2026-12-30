@@ -68,6 +68,31 @@ hosts' active and rollback sets protected when applying the initial
 30-release retention policy. Promotion, retention automation and local
 rollback copies are separate from this publisher.
 
+## Private beta review 2026-12-30
+
+The second candidate, `2026.12.30-f7d4560aa4c3`, has evidence manifest
+`sha256:aa2833a8dcb42e78c84969c11ed7c35395e155f38dea7bef2defb1bde899bdce`.
+The registry denied anonymous access. Both candidates' image identities,
+scan reports and inventories were checked against their manifests.
+Compared with `2026.12.27-a042bcda3060`, critical occurrences fell from
+4 to 0 and distinct high or critical identifiers from 55 to 28. Scan
+dates differ. Keep package-level details and reports private.
+
+Following the [framework review](SERVER_OPERATIONS_AND_SECURITY.md#server-framework-review-2026-12-27)
+and [runtime updates](#runtime-image-checks), the operator provisionally
+accepted residual Caddy and Debian risks for the private beta. The review
+considered configured proxy paths, service privileges and which tools
+handle user input. Retain official images and monitoring. Reassess on
+upstream fixes, changes in exposure or evidence of applicable exploitation.
+Serious exploitable risks still require resolution or mitigation.
+
+This decision does not accept a release. The second candidate predates
+the [Local reader restriction](../specifications/CROSS_EDITION_DATA_MODEL.md#local-v8-reader-in-server).
+Build a new candidate only after separate authorization. Check its
+manifest, reports and inventories against this baseline and verify the
+reader regression tests for its commit. A reduced scanner count is not
+required to demonstrate a change in application behaviour.
+
 ## Runtime image checks
 
 The API and backup builders install into pip-free virtual environments
@@ -84,9 +109,9 @@ The web build upgrades Alpine packages from the base image's configured
 repositories and checks the official Caddy binary. Rebuild without cached
 layers when refreshing packages on a persistent builder.
 
-These checks do not exercise live data or approve a release. Compare the
-next private reports and inventories with the first candidate before
-assessing residual findings, including dependencies compiled into Caddy.
+These checks do not exercise live data or approve a release. Compare
+private reports and inventories between candidates, including dependencies
+compiled into Caddy.
 
 ## Verification boundary
 

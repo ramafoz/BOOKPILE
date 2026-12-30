@@ -412,7 +412,10 @@ open a fresh read-only, query-only connection with defensive mode enabled.
 Disable trusted schema, views, triggers and extension loading. Legitimate
 Local trigger definitions may remain in the file. Require ordinary tables
 for source data and optional migration history. Allow compatible extra
-metadata within the reader limits.
+ordinary tables within the reader limits. Reject virtual tables and their
+shadow tables anywhere in the uploaded catalogue on every read, before
+running the database-wide integrity check. SQLite can check virtual tables
+even if the adapter never queries them. Server-to-Server JSON is unaffected.
 
 Allow no attached databases. Limit columns to 256, expression depth to
 100 and compound SELECT terms to 20. Each SQLite pass has its own
