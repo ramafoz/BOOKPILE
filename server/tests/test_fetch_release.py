@@ -191,7 +191,7 @@ def test_pull_only_and_cleanup(monkeypatch, tmp_path, bundle, capsys, failure):
 
     monkeypatch.setattr(release.subprocess, "run", run)
     if failure == "none":
-        release.fetch(VERSION, AUTH)
+        assert release.fetch(VERSION, AUTH) == images
         assert calls == ["pull", "image"] * 3
     else:
         with pytest.raises(release.Refused):

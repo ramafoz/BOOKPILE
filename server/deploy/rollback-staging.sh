@@ -160,6 +160,11 @@ previous_revision="$(read_key "${current_marker}" previous_revision)"
 rollback_environment="$(read_key "${current_marker}" rollback_environment)"
 rollback_backup_environment="$(read_key "${current_marker}" rollback_backup_environment)"
 pre_deployment_backup_id="$(read_key "${current_marker}" pre_deployment_backup_id)"
+audit_args=()
+audit_recreated="$(read_key "$current_marker" audit_recreated)"
+if [[ "$audit_recreated" == true ]]; then
+  audit_args=(admin-audit)
+fi
 declared_revision="$(read_key "${environment_file}" BOOKPILE_SERVER_DEPLOYMENT_REVISION)"
 
 for revision in "${deployed_revision}" "${previous_revision}"; do
@@ -222,7 +227,7 @@ restore_forward_application() {
     local recovery_compose=(docker compose --env-file "${environment_file}" -f "${compose_file}")
     "${recovery_compose[@]}" --profile operations config --quiet >&2 || true
     "${recovery_compose[@]}" up -d --no-deps --force-recreate \
-      api email-worker web >&2 || true
+      api email-worker web "${audit_args[@]}" >&2 || true
   fi
   echo "Inspect public health and service logs before taking another action." >&2
 }
@@ -248,7 +253,7 @@ compose=(docker compose --env-file "${environment_file}" -f "${compose_file}")
 echo "Validating the rollback configuration..."
 "${compose[@]}" --profile operations config --quiet
 echo "Recreating the previous application services..."
-"${compose[@]}" up -d --no-deps --force-recreate api email-worker web
+"${compose[@]}" up -d --no-deps --force-recreate api email-worker web "${audit_args[@]}"
 if grep -qx 'BOOKPILE_A3_DATABASE_ROLES_ENABLED=true' "${environment_file}"; then
   echo "Verifying the restored A3 application identity..."
   "${compose[@]}" run --rm --no-deps \
@@ -307,6 +312,7 @@ printf '%s\n' \
   "previous_revision=${deployed_revision}" \
   "pre_deployment_backup_id=${pre_deployment_backup_id:-unknown}" \
   "rollback_environment=${forward_environment}" \
+  "audit_recreated=$audit_recreated" \
   "rollback_backup_environment=${forward_backup_environment}" \
   "rollback_completed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   >"${current_marker}"

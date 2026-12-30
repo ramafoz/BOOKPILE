@@ -5,6 +5,7 @@ set -Eeuo pipefail
 usage() {
   cat <<'EOF'
 Usage: bash server/deploy/deploy-staging.sh [--check] [--yes] [--skip-backup]
+       bash server/deploy/deploy-staging.sh --candidate VERSION [--check]
 
 Deploy the latest fast-forwardable origin/main revision to BOOKPILE staging.
 
@@ -26,9 +27,15 @@ original_arguments=("$@")
 check_only=false
 assume_yes=false
 skip_backup=false
+candidate=""
 
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
+    --candidate)
+      [[ -z "$candidate" && "${2:-}" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{12}$ ]] || exit 2
+      candidate="$2"
+      shift
+      ;;
     --check)
       check_only=true
       ;;
@@ -51,6 +58,10 @@ while [[ "$#" -gt 0 ]]; do
   shift
 done
 
+if [[ -n "$candidate" && ( "$assume_yes" == true || "$skip_backup" == true ) ]]; then
+  echo "Candidates require interactive DEPLOY and verified backup." >&2
+  exit 2
+fi
 script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repository_root="$(cd -- "${script_directory}/../.." && pwd)"
 environment_file="${BOOKPILE_DEPLOY_ENV_FILE:-${repository_root}/server/.env.staging}"
@@ -117,6 +128,10 @@ if [[ "${local_only}" -ne 0 ]]; then
   exit 1
 fi
 if [[ "${remote_only}" -ne 0 ]]; then
+  if [[ -n "$candidate" ]]; then
+    echo "Update and review main before candidate deployment." >&2
+    exit 1
+  fi
   echo "Fast-forwarding main by ${remote_only} commit(s)..."
   git merge --ff-only --quiet origin/main
   if [[ "${BOOKPILE_DEPLOY_REEXECUTED:-false}" != "true" ]]; then
@@ -213,6 +228,35 @@ echo "Validating Compose configuration..."
 "${compose[@]}" --profile operations config --quiet
 
 echo "Current revision: ${previous_revision:-unknown}"
+audit=false
+if [[ -n "$candidate" ]]; then
+  helper=/usr/local/libexec/bookpile-fetch-release.py
+  cmp -s "$script_directory/fetch-release.py" "$helper" || {
+    echo "Install the reviewed fetch helper first." >&2
+    exit 1
+  }
+  fetch=(sudo /usr/bin/python3 -I -B "$helper" --deployment --version "$candidate")
+  plan="$("${fetch[@]}")"
+  read -r target_revision evidence migration extra <<<"$plan"
+  [[ "$target_revision" =~ ^[0-9a-f]{40}$ && "$evidence" =~ ^sha256:[0-9a-f]{64}$ && -n "$migration" && -z "$extra" ]] || exit 1
+  short_revision="${target_revision:0:12}"
+  [[ "$candidate" == *-"$short_revision" && "$previous_revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+  git merge-base --is-ancestor "$target_revision" HEAD
+  git diff --quiet "$target_revision" HEAD -- server/compose.production.yaml
+  unset BOOKPILE_API_IMAGE BOOKPILE_BACKUP_IMAGE BOOKPILE_WEB_IMAGE BOOKPILE_SERVER_DEPLOYMENT_REVISION
+  audit_container="$("${compose[@]}" --profile administration ps -aq admin-audit)"
+  if [[ -n "$audit_container" ]]; then
+    running_audit="$("${compose[@]}" --profile administration ps -q admin-audit)"
+    [[ "$running_audit" == "$audit_container" ]] || {
+      echo "Resolve stopped audit service before deployment." >&2
+      exit 1
+    }
+    audit=true
+    "${compose[@]}" --profile administration config --quiet
+  fi
+  echo "Staging candidate: $candidate | migration: $migration | audit: $audit"
+  echo "Evidence: $evidence"
+fi
 echo "Target revision:  ${target_revision}"
 echo "Public origin:    ${public_base_url}"
 if [[ "${skip_backup}" == "true" ]]; then
@@ -226,10 +270,25 @@ if [[ "${check_only}" == "true" ]]; then
   exit 0
 fi
 if [[ "${previous_revision}" == "${target_revision}" ]]; then
+  if [[ -n "$candidate" ]]; then
+    echo "Revision already declared. Verify deployment marker and health before proceeding." >&2
+    exit 1
+  fi
   echo "Staging already declares revision ${target_revision}; nothing to deploy."
   exit 0
 fi
 
+if [[ -n "$candidate" ]]; then
+  receipt="$("${fetch[@]}" --fetch)"
+  [[ "${receipt%%$'\n'*}" == "$plan" ]] || exit 1
+  read -r api_image web_image backup_image extra <<<"${receipt##*$'\n'}"
+  [[ -z "$extra" ]] || exit 1
+  for ref in "$api_image" "$web_image" "$backup_image"; do
+    [[ "$ref" =~ ^ghcr\.io/ramafoz/bookpile-server@sha256:[0-9a-f]{64}$ ]] || exit 1
+  done
+  docker image inspect "$api_image" "$web_image" "$backup_image" >/dev/null
+  echo "Three candidate images verified. No automatic rollback."
+fi
 if [[ "${assume_yes}" != "true" ]]; then
   if [[ ! -t 0 ]]; then
     echo "Interactive confirmation is unavailable; rerun with --yes." >&2
@@ -253,6 +312,10 @@ check_log="$(mktemp "${runtime_directory}/check.XXXXXX")"
 health_error_log="$(mktemp "${runtime_directory}/health-error.XXXXXX")"
 saved_environment="${runtime_directory}/rollback-${short_revision}.env"
 saved_backup_environment="${runtime_directory}/rollback-${short_revision}.backup.env"
+if [[ -n "$candidate" ]]; then
+  saved_environment="$(mktemp "$runtime_directory/rollback-$short_revision.XXXXXX.env")"
+  saved_backup_environment="${saved_environment%.env}.backup.env"
+fi
 chmod 600 "${backup_log}" "${check_log}" "${health_error_log}"
 cp -p "${environment_file}" "${saved_environment}"
 cp -p "${backup_environment_file}" "${saved_backup_environment}"
@@ -280,6 +343,11 @@ cleanup() {
   if [[ "${status}" -ne 0 ]]; then
     echo "Deployment failed with status ${status}." >&2
     if [[ "${configuration_changed}" == "true" && "${deployment_succeeded}" != "true" ]]; then
+      if [[ -n "$candidate" ]]; then
+        echo "Candidate interrupted. Preserve snapshots and review migration compatibility before manual recovery." >&2
+        echo "Previous configuration: $saved_environment and $saved_backup_environment" >&2
+        return "$status"
+      fi
       restore_previous_application
     fi
   fi
@@ -314,11 +382,13 @@ else
   fi
 fi
 
-echo "Building immutable images for ${short_revision}..."
-BOOKPILE_API_IMAGE="${api_image}" \
-BOOKPILE_WEB_IMAGE="${web_image}" \
-BOOKPILE_BACKUP_IMAGE="${backup_image}" \
-  "${compose[@]}" --profile operations build api web backup
+if [[ -z "$candidate" ]]; then
+  echo "Building immutable images for ${short_revision}..."
+  BOOKPILE_API_IMAGE="${api_image}" \
+  BOOKPILE_WEB_IMAGE="${web_image}" \
+  BOOKPILE_BACKUP_IMAGE="${backup_image}" \
+    "${compose[@]}" --profile operations build api web backup
+fi
 docker image inspect "${api_image}" "${web_image}" "${backup_image}" >/dev/null
 
 set_env_value() {
@@ -345,6 +415,11 @@ set_env_value() {
   mv -f "${temporary}" "${file}"
 }
 
+if [[ -n "$candidate" ]]; then
+  configuration_changed=true
+  export BOOKPILE_API_IMAGE="$api_image" BOOKPILE_WEB_IMAGE="$web_image" BOOKPILE_BACKUP_IMAGE="$backup_image"
+  export BOOKPILE_SERVER_DEPLOYMENT_REVISION="$target_revision"
+fi
 set_env_value "${environment_file}" BOOKPILE_SERVER_DEPLOYMENT_REVISION "${target_revision}"
 set_env_value "${environment_file}" BOOKPILE_API_IMAGE "${api_image}"
 set_env_value "${environment_file}" BOOKPILE_WEB_IMAGE "${web_image}"
@@ -372,7 +447,24 @@ echo "Migrating legacy Caddy access-log rolls..."
 
 echo "Recreating application services..."
 application_recreation_started=true
-"${compose[@]}" up -d --no-deps --force-recreate api email-worker web
+if [[ -n "$candidate" ]]; then
+  apps=(api email-worker web)
+  if [[ "$audit" == true ]]; then
+    apps+=(admin-audit)
+  fi
+  "${compose[@]}" --profile administration up -d --no-deps --force-recreate --no-build --pull never "${apps[@]}"
+  for app in "${apps[@]}"; do
+    expected="$api_image"
+    if [[ "$app" == web ]]; then expected="$web_image"; fi
+    id="$("${compose[@]}" --profile administration ps -q "$app")"
+    [[ -n "$id" ]] || exit 1
+    actual="$(docker inspect --format '{{.Image}} {{.State.Running}}' "$id")"
+    wanted="$(docker image inspect --format '{{.Id}}' "$expected")"
+    [[ -n "$wanted" && "$actual" == "$wanted true" ]] || exit 1
+  done
+else
+  "${compose[@]}" up -d --no-deps --force-recreate api email-worker web
+fi
 
 wait_for_public_health() {
   local endpoint="$1"
@@ -430,9 +522,12 @@ if ! grep -Eq '"healthy"[[:space:]]*:[[:space:]]*true' "${check_log}"; then
   exit 1
 fi
 
-deployment_succeeded=true
+marker="$(mktemp "$runtime_directory/current.XXXXXX")"
 printf '%s\n' \
   "revision=${target_revision}" \
+  "candidate=$candidate" \
+  "evidence=${evidence:-}" \
+  "audit_recreated=$audit" \
   "deployed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   "api_image=${api_image}" \
   "web_image=${web_image}" \
@@ -441,7 +536,9 @@ printf '%s\n' \
   "pre_deployment_backup_id=${backup_id}" \
   "rollback_environment=${saved_environment}" \
   "rollback_backup_environment=${saved_backup_environment}" \
-  >"${runtime_directory}/staging-current"
+  >"$marker"
+mv -f "$marker" "${runtime_directory}/staging-current"
+deployment_succeeded=true
 
 echo "Staging deployment completed successfully at ${target_revision}."
 printf '%s\n' \

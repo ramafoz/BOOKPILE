@@ -169,13 +169,50 @@ under `/run`, removed on normal completion and handled failures.
 On failure stop and diagnose the failed prerequisite. Partial downloads
 may remain in Docker. Never prune them automatically. No service is
 started, no active checkout or environment file is changed and no release
-is marked accepted. The existing staging deployment script still builds
-locally and must not be used to claim digest-based promotion.
+is marked accepted. The default staging deployment without a candidate
+still builds locally and must not be used to claim digest-based promotion.
 
 On 2026-12-30 the workstation reader verified the third candidate bundle
 against its published digest using existing operator access. Docker pulls,
 host credentials and host binding were simulated in tests. Real host
 retrieval, compatibility, acceptance and production use need separate evidence.
+
+## Staging candidate deployment
+
+Staging only. Complete the cache rehearsal first. Install the matching
+reviewed root-owned helper as above. Use a clean, current main checkout,
+the local Docker daemon and a fresh operator shell without Compose overrides.
+Review the candidate migration and previous application compatibility first.
+The installer revision may be newer than the candidate. The candidate must
+be an ancestor with unchanged Compose configuration.
+
+```bash
+bash server/deploy/deploy-staging.sh --candidate 2026.12.30-d174b5cb6c2a --check
+```
+
+Preflight checks the host binding and credential file through sudo without
+pulling images. After separate deployment authorization:
+
+```bash
+bash server/deploy/deploy-staging.sh --candidate 2026.12.30-d174b5cb6c2a
+```
+
+The helper verifies the private bundle and caches three exact images before
+the interactive DEPLOY prompt. Cancellation may leave cached images. Neither
+--yes nor --skip-backup is permitted. A verified backup using the previous
+configuration precedes migration. API, worker, web and any running audit
+service are recreated and checked against local image IDs. PostgreSQL is
+not upgraded. Public revision checks and the deep check precede atomic
+publication of the local staging-current marker with candidate, evidence
+digest, three image references and recovery paths. This is not acceptance.
+
+On failure after configuration changes, stop. Retain private diagnostics
+and both snapshot paths. The old marker cannot establish current state.
+Inspect actual services, environment and migration status before choosing
+manual recovery. Never blindly rerun or use an older marker to roll back.
+Only after a successful deployment and compatibility review may the
+operator separately authorize the staging rollback procedure. No automatic
+candidate rollback, database downgrade, data restoration or production use.
 
 ## Runtime image checks
 
