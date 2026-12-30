@@ -666,6 +666,9 @@ Disconnection alone does not justify a rollback or data restoration.
 
 ### Guarded staging deployment
 
+For private releases use the [candidate procedure](SERVER_RELEASE_PUBLICATION.md#staging-candidate-deployment).
+The following legacy commands build locally and do not establish promotion evidence.
+
 After the automation has itself reached `main` on the staging host, subsequent
 fast-forward deployments can use the reviewed wrapper from the repository root:
 

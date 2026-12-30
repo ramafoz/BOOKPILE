@@ -37,7 +37,7 @@ case "\$1" in
       printf '%s' "\${FAKE_GIT_STATUS:-}"
     fi
     ;;
-  fetch) ;;
+  fetch|merge-base|diff) ;;
   rev-list) printf '%s\\n' '0 0' ;;
   rev-parse)
     if [[ "\${2:-}" == --short=12 ]]; then
@@ -53,8 +53,14 @@ EOF
   cat >"${fixture}/fake-bin/docker" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${FAKE_DOCKER_LOG}"
+case "$*" in
+  *"ps -aq admin-audit"|*"ps -q admin-audit") echo audit ;;
+  *"ps -q "*) echo container ;;
+  "inspect --format "*) echo "image true" ;;
+  "image inspect --format "*) echo image ;;
+esac
 if [[ "$*" == *"backup create"* ]]; then
-  printf '%s\n' '{"backup_id":"fixture","verified":true}'
+  printf '{"backup_id":"fixture","verified":%s}\n' "${FAKE_VERIFIED:-true}"
 elif [[ "$*" == *"bookpile-maintenance check --deep"* ]]; then
   if [[ "${FAKE_DEEP_HEALTHY:-true}" == "true" ]]; then
     printf '%s\n' '{"healthy":true}'
@@ -434,4 +440,56 @@ if [[ -e "${unsafe_a3_log}" ]]; then
   exit 1
 fi
 
+candidate_test() (
+  set -e
+  local fixture script log version
+  fixture="$(make_fixture "candidate-$1")"
+  script="$fixture/server/deploy/deploy-staging.sh"
+  log="$fixture/docker.log"
+  version="2026.12.30-$short_revision"
+  export PATH="$fixture/fake-bin:$PATH" FAKE_DOCKER_LOG="$log" BOOKPILE_DEPLOY_LOCK_FILE="$fixture/deploy.lock"
+  # Substitute only inside the disposable fixture, including the interactive terminal.
+  sed -i 's|helper=/usr/local/libexec/bookpile-fetch-release.py|helper="$script_directory/fetch-release.py"|;s/! -t 0/1 == 0/' "$script"
+  : >"$fixture/server/deploy/fetch-release.py"
+  cat >"$fixture/fake-bin/sudo" <<'EOF'
+#!/usr/bin/env bash
+printf '0123456789abcdef0123456789abcdef01234567 sha256:%064d migration\n' 0
+if [[ "$*" == *--fetch ]]; then
+  echo fetch >>"$FAKE_DOCKER_LOG"
+  if [[ "$FAKE_MODE" == malformed ]]; then echo invalid; exit 0; fi
+  printf 'ghcr.io/ramafoz/bookpile-server@sha256:%064d ' 1 2 3
+  echo
+fi
+EOF
+  chmod +x "$fixture/fake-bin/sudo"
+  export FAKE_MODE="$1"
+  for option in --yes --skip-backup; do
+    if bash "$script" --candidate "$version" "$option"; then exit 1; fi
+  done
+  bash "$script" --candidate "$version" --check
+  ! grep -Eq 'fetch|backup create|build|migrate' "$log" || exit 1
+  case "$1" in
+    backup) export FAKE_VERIFIED=false ;;
+    deep) export FAKE_DEEP_HEALTHY=false ;;
+  esac
+  if bash "$script" --candidate "$version" <<<DEPLOY; then
+    [[ "$1" == success ]]
+    grep -q "candidate=$version" "$fixture/.bookpile-runtime/deployments/staging-current"
+    grep -q '^BOOKPILE_BACKUP_IMAGE=ghcr.io/.*@sha256:' "$fixture/server/.env.staging"
+    grep -q 'backup create' "$log"
+    grep -q -- '--no-build --pull never api email-worker web admin-audit' "$log"
+  else
+    [[ ! -e "$fixture/.bookpile-runtime/deployments/staging-current" ]]
+    case "$1" in
+      malformed) ! grep -q 'backup create' "$log" || exit 1 ;;
+      backup) ! grep -q 'run --rm migrate' "$log" || exit 1 ;;
+      deep) [[ "$(grep -c 'force-recreate' "$log")" == 1 ]] ;;
+      *) exit 1 ;;
+    esac
+  fi
+  ! grep -q ' build ' "$log"
+)
+for mode in success malformed backup deep; do
+  candidate_test "$mode"
+done
 echo "Staging deployment script tests passed."

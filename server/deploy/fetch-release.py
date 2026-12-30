@@ -161,16 +161,19 @@ def fetch(version, auth):
                     and info["Os"] == "linux" and info["Architecture"] == "amd64",
                     "local image mismatch")
             print(service, "verified")
+    return images
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", choices=CANDIDATES, default=next(iter(CANDIDATES)))
     parser.add_argument("--fetch", action="store_true", help="download to staging cache only")
+    parser.add_argument("--deployment", action="store_true", help="verify host and report pinned identity")
     args = parser.parse_args()
-    _, digest, migration = CANDIDATES[args.version]
-    print("Staging candidate", args.version, digest, migration)
-    if not args.fetch:
+    commit, digest, migration = CANDIDATES[args.version]
+    if not args.deployment:
+        print("Staging candidate", args.version, digest, migration)
+    if not args.fetch and not args.deployment:
         print("Available:", *CANDIDATES)
         return
     import fcntl
@@ -179,7 +182,15 @@ def main():
     os.umask(0o077)
     with open("/run/bookpile-release.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        fetch(args.version, host_auth())
+        auth = host_auth()
+        if args.deployment:
+            print(commit, digest, migration)
+            if not args.fetch:
+                return
+        images = fetch(args.version, auth)
+        if args.deployment:
+            print(*(images[name]["reference"] for name in SERVICES))
+            return
     print("Candidate cached only. No deployment or staging acceptance.")
 
 
