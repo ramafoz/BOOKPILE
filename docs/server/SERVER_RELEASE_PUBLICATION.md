@@ -68,6 +68,26 @@ hosts' active and rollback sets protected when applying the initial
 30-release retention policy. Promotion, retention automation and local
 rollback copies are separate from this publisher.
 
+## Runtime image checks
+
+The API and backup builders install into pip-free virtual environments
+on Python 3.13.18 slim Trixie. Only the installed environment crosses the
+stage boundary. The runtime removes the base interpreter's pip and
+ensurepip from the visible filesystem. Upstream image layers still contain
+their original files. Change dependencies in source and rebuild.
+
+Both builds check the installed dependencies, SQLite (at least 3.46.1)
+and absence of pip. As the runtime user, the API imports the application
+and checks Alembic and Uvicorn. Backup checks its CLI and the PostgreSQL
+17.6 Trixie dump and restore clients. The database service is unchanged.
+The web build upgrades Alpine packages from the base image's configured
+repositories and checks the official Caddy binary. Rebuild without cached
+layers when refreshing packages on a persistent builder.
+
+These checks do not exercise live data or approve a release. Compare the
+next private reports and inventories with the first candidate before
+assessing residual findings, including dependencies compiled into Caddy.
+
 ## Verification boundary
 
 Offline tests simulate GitHub, Docker, the scanner and registry, including

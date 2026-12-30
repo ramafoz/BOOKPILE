@@ -8,7 +8,8 @@ RUN npm run build:server
 
 FROM caddy:2.11.9-alpine AS runtime
 
-RUN addgroup -S -g 10001 bookpile \
+RUN apk upgrade --no-cache \
+    && addgroup -S -g 10001 bookpile \
     && adduser -S -D -H -u 10001 -G bookpile bookpile \
     && chown -R bookpile:bookpile /config /data
 COPY server/docker/Caddyfile /etc/caddy/Caddyfile
@@ -18,5 +19,6 @@ COPY --from=builder --chown=bookpile:bookpile /build/dist/server /srv
 
 COPY --chmod=0555 server/docker/start-web.sh /usr/local/bin/start-web
 USER bookpile
+RUN caddy version
 EXPOSE 8080 8443
 CMD ["/usr/local/bin/start-web"]
