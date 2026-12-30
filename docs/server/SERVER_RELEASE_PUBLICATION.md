@@ -122,6 +122,61 @@ Readback used the operator workstation. Neither host pulled or ran the
 candidate in this exercise. The manifest declares `initial` and unverified
 rollback compatibility. No staging acceptance or promotion is implied.
 
+## Staging cache rehearsal
+
+The operator selects a reviewed version, never a floating registry tag.
+The fetcher's ordered catalogue pins each allowed commit, evidence digest
+and migration. Review catalogue additions against the successful publication
+run and private security decision. The first entry is the suggested version.
+A new checkout or registry upload alone must not select a different image.
+
+Preview from the repository root without privileges, credentials or network:
+
+```sh
+/usr/bin/python3 -I -B server/deploy/fetch-release.py
+```
+
+For an authorized host rehearsal use a reviewed root-owned copy installed
+outside the operator-writable checkout at `/usr/local/libexec/bookpile-fetch-release.py`.
+Verify the copy against the approved Git revision. Check the existing
+[host binding](SERVER_PRODUCTION_RUNBOOK.md#controlled-host-activation)
+and free disk space first. An unmarked existing host needs independent
+adoption review. Never create a marker just to pass this check.
+
+Provision a separate staging-only GHCR credential through the private
+host procedure, outside Git, Actions and application environment files.
+Use a classic token with only `read:packages` and an account with the
+minimum package access. Keep the single `username:token` line in
+`/etc/bookpile/ghcr-staging` (root:root, 0600, regular single-link file).
+Never reuse the workstation or production credential. Never put the
+contents in arguments, output or chat. Permissions are checked locally;
+confirm the token's actual grant separately when issuing it.
+
+Only after explicit approval, outside deployment and cleanup windows:
+
+```sh
+sudo /usr/bin/python3 -I -B /usr/local/libexec/bookpile-fetch-release.py --fetch --version 2026.12.30-d174b5cb6c2a
+```
+
+Production is refused. The command serializes fetches with
+`/run/bookpile-release.lock`. It requires anonymous denial, verifies the
+manifest and layer by digest, reads seven allowlisted files in memory,
+checks scan identities and inventories, then pulls API, web and backup by
+digest. It checks each local image's registry digest, configuration ID and
+Linux AMD64 platform. Docker receives temporary private configuration
+under `/run`, removed on normal completion and handled failures.
+
+On failure stop and diagnose the failed prerequisite. Partial downloads
+may remain in Docker. Never prune them automatically. No service is
+started, no active checkout or environment file is changed and no release
+is marked accepted. The existing staging deployment script still builds
+locally and must not be used to claim digest-based promotion.
+
+On 2026-12-30 the workstation reader verified the third candidate bundle
+against its published digest using existing operator access. Docker pulls,
+host credentials and host binding were simulated in tests. Real host
+retrieval, compatibility, acceptance and production use need separate evidence.
+
 ## Runtime image checks
 
 The API and backup builders install into pip-free virtual environments
