@@ -452,7 +452,13 @@ class LocalImportService:
         extracted = self.staging_root / job.staging_key / "extracted"
         if not extracted.is_dir() or self._staging_fingerprint(extracted) != job.staging_sha256:
             raise LocalImportStateConflict("The validated import staging data changed or expired.")
-        records = adapt_server_v1(extracted) if job.source_kind == "SERVER" else adapt_local_v8(extracted)
+        if job.source_kind == "SERVER":
+            records = adapt_server_v1(extracted)
+        else:
+            try:
+                records = adapt_local_v8(extracted)
+            except LocalImportValidationError as exc:
+                raise LocalImportStateConflict(str(exc)) from exc
         if records.source_fingerprint != job.source_fingerprint:
             raise LocalImportStateConflict("The canonical import data changed after preflight.")
 

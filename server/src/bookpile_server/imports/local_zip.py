@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -10,6 +11,7 @@ import math
 from pathlib import Path, PurePosixPath
 import shutil
 import sqlite3
+from time import monotonic
 from typing import Any
 import zipfile
 
@@ -252,13 +254,49 @@ def _extract_verified_files(
             _fail(f"Checksum mismatch for {name}.")
 
 
-def _table_names(connection: sqlite3.Connection) -> set[str]:
-    return {
-        row[0]
-        for row in connection.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
-        )
-    }
+SQLITE_PHASE_SECONDS = 30
+
+
+@contextmanager
+def _catalogue_reader(path: Path) -> Iterator[tuple[sqlite3.Connection, set[str]]]:
+    """Apply the same policy before reading any uploaded schema or rows."""
+    deadline = monotonic() + SQLITE_PHASE_SECONDS
+
+    def expired() -> bool:
+        return monotonic() >= deadline
+
+    timeout_message = "The Local catalogue took too long to check. No books were imported."
+    uri = f"{path.resolve().as_uri()}?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
+        connection.setconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE, True)
+        connection.setconfig(sqlite3.SQLITE_DBCONFIG_TRUSTED_SCHEMA, False)
+        connection.setconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_TRIGGER, False)
+        connection.setconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_VIEW, False)
+        if hasattr(sqlite3, "SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION"):
+            connection.setconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION, False)
+        connection.execute("PRAGMA query_only = ON")
+        connection.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
+        connection.setlimit(sqlite3.SQLITE_LIMIT_COLUMN, 256)
+        connection.setlimit(sqlite3.SQLITE_LIMIT_EXPR_DEPTH, 100)
+        connection.setlimit(sqlite3.SQLITE_LIMIT_COMPOUND_SELECT, 20)
+        connection.set_progress_handler(expired, 1000)
+        try:
+            tables = set()
+            for _, name, kind, *_ in connection.execute("PRAGMA main.table_list"):
+                if kind == "table":
+                    tables.add(name)
+                elif name in REQUIRED_V8_TABLES or name == "schema_migrations":
+                    _fail("The Local catalogue requires ordinary tables for the supported schema.")
+            missing = sorted(REQUIRED_V8_TABLES - tables)
+            if missing:
+                _fail("The Local-v8 catalogue is missing tables: " + ", ".join(missing))
+            yield connection, tables
+        except sqlite3.DatabaseError as exc:
+            if getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_INTERRUPT or expired():
+                raise LocalImportValidationError(timeout_message) from None
+            raise
+        if expired():
+            _fail(timeout_message)
 
 
 def _validate_v8_semantics(connection: sqlite3.Connection) -> None:
@@ -349,18 +387,12 @@ def _group_rows(rows) -> dict[int, list[tuple[int, str]]]:
 
 def _validate_database(path: Path, schema_version: int) -> tuple[dict[str, int], set[str]]:
     try:
-        uri = f"{path.resolve().as_uri()}?mode=ro"
-        with closing(sqlite3.connect(uri, uri=True)) as connection:
-            connection.execute("PRAGMA query_only = ON")
+        with _catalogue_reader(path) as (connection, tables):
             integrity = connection.execute("PRAGMA integrity_check").fetchone()
             if integrity is None or integrity[0] != "ok":
                 _fail("The Local catalogue failed SQLite integrity checking.")
             if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
                 _fail("The Local catalogue contains broken foreign-key relationships.")
-            tables = _table_names(connection)
-            missing = sorted(REQUIRED_V8_TABLES - tables)
-            if missing:
-                _fail("The Local-v8 catalogue is missing tables: " + ", ".join(missing))
             for table, required_columns in REQUIRED_V8_COLUMNS.items():
                 columns = {
                     row[1]
@@ -520,11 +552,9 @@ def adapt_local_v8(extraction_directory: Path) -> CanonicalLocalV8Records:
     database = extraction_directory / "bookpile.db"
     if not database.is_file():
         _fail("The inspected Local-v8 database is missing.")
-    uri = f"{database.resolve().as_uri()}?mode=ro"
     try:
-        with closing(sqlite3.connect(uri, uri=True)) as connection:
+        with _catalogue_reader(database) as (connection, _):
             connection.row_factory = sqlite3.Row
-            connection.execute("PRAGMA query_only = ON")
             bookcases = _ordered_rows(connection, "SELECT id AS source_id, name, description FROM bookcases ORDER BY id")
             shelves = _ordered_rows(connection, "SELECT id AS source_id, bookcase_id AS source_bookcase_id, shelf_number FROM shelves ORDER BY id")
             containers = _ordered_rows(connection, "SELECT id AS source_id, shelf_id AS source_shelf_id, container_type, layer, container_number FROM containers ORDER BY id")

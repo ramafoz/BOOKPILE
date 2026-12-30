@@ -3,6 +3,9 @@ import type { MessageKey } from "./en";
 // Spanish is prepared here before it is exposed in availableLocales. A locale
 // is selectable only after every authenticated workspace has reviewed copy.
 export const spanish = {
+  localImportTimeout: "La comprobación del catálogo tardó demasiado. No se importó ningún libro.",
+  localImportIncompatible: "Este catálogo no es compatible con el importador de Local.",
+  localImportDamaged: "El catálogo de Local está dañado o no es válido.",
   languageLabel: "Idioma",
   storyLabel: "Presentación de BOOKPILE",
   storyEyebrow: "Tu biblioteca personal, ubicada de forma segura",

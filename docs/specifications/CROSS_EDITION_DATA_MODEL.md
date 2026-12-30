@@ -404,6 +404,29 @@ Older supported archives remain valid. A newer unknown format/schema is
 rejected with an explanatory report rather than guessed. Support can be added
 by a new adapter without changing earlier adapters.
 
+#### Local-v8 reader in Server
+
+Only the Local adapter opens SQLite. Server portable ZIPs use JSON.
+Inspection and every subsequent adaptation of the temporary database
+open a fresh read-only, query-only connection with defensive mode enabled.
+Disable trusted schema, views, triggers and extension loading. Legitimate
+Local trigger definitions may remain in the file. Require ordinary tables
+for source data and optional migration history. Allow compatible extra
+metadata within the reader limits.
+
+Allow no attached databases. Limit columns to 256, expression depth to
+100 and compound SELECT terms to 20. Each SQLite pass has its own
+30-second monotonic budget, checked every 1,000 virtual machine operations
+and on completion. This cooperative check is neither a memory ceiling nor
+a hard wall-clock limit for the full import. Existing ZIP limits still apply.
+
+Report a rejected preflight as 422 and a failed re-read during confirmation
+as 409. Never expose raw database diagnostics. An interrupted read must
+not insert books or publish covers. The existing job can be retried while
+still valid. Synthetic tests exercise inspection and adaptation of 5,000
+books, read-only access, ordinary table checks and interruption before
+commit. This does not establish production capacity or transfer acceptance.
+
 ### 9.3 Safe pipeline
 
 1. Receive the ZIP into isolated temporary/quarantine storage with strict size
