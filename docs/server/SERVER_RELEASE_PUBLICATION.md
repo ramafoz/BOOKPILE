@@ -88,10 +88,39 @@ Serious exploitable risks still require resolution or mitigation.
 
 This decision does not accept a release. The second candidate predates
 the [Local reader restriction](../specifications/CROSS_EDITION_DATA_MODEL.md#local-v8-reader-in-server).
-Build a new candidate only after separate authorization. Check its
-manifest, reports and inventories against this baseline and verify the
-reader regression tests for its commit. A reduced scanner count is not
-required to demonstrate a change in application behaviour.
+
+## Third candidate 2026-12-30
+
+[Main CI](https://github.com/ramafoz/BOOKPILE/actions/runs/52842726190)
+passed before one authorized [publication](https://github.com/ramafoz/BOOKPILE/actions/runs/52843375311)
+of `2026.12.30-d174b5cb6c2a` from `d174b5cb6c2a9c244b81c03b05511bbb715bac45`.
+The registry remained private and denied anonymous access (401).
+
+| Artifact | Verified registry digest |
+| --- | --- |
+| Evidence manifest | `sha256:f51bc1156b1f3840168a91884a1b8b406cff90db3caac7ac80936a03748442be` |
+| API | `sha256:4c10c7acf5af76039e8013cd88745b1ae7c007a422775fed3f08cc533353e5a8` |
+| Web | `sha256:2a81b029699cf3da14f70668caae1ebf660ab2d9f0ffcd6967e303308b3ff3e4` |
+| Backup | `sha256:ead08178c3133a12f918a0a1e8d14e482846a6567f2823450109ee00515ddb7e` |
+
+Private readback verified both candidates' manifest and layer digests,
+image configuration identities and checksums for three Trivy reports
+and three CycloneDX inventories each. Both used Trivy 0.77.0 and migration
+`0036_catalogue_order`. Per-image component names and versions matched.
+Finding identifiers, packages, installed versions, severities and listed
+fixes matched too. There were 607 occurrences across 183 identifiers,
+including 28 distinct high identifiers and no critical findings.
+
+The operator's [residual risk decision](#private-beta-review-2026-12-30)
+remains the comparison baseline. The operator owns monthly reassessment
+and earlier review on exposure changes or urgent fixes. Local regression
+tests on this commit confirmed rejection of extra virtual tables before
+integrity checking and compatibility with the synthetic 5,000-book ZIP.
+The unchanged scan counts do not measure that application-level protection.
+
+Readback used the operator workstation. Neither host pulled or ran the
+candidate in this exercise. The manifest declares `initial` and unverified
+rollback compatibility. No staging acceptance or promotion is implied.
 
 ## Runtime image checks
 
