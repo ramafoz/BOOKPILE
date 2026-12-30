@@ -283,6 +283,9 @@ def _catalogue_reader(path: Path) -> Iterator[tuple[sqlite3.Connection, set[str]
         try:
             tables = set()
             for _, name, kind, *_ in connection.execute("PRAGMA main.table_list"):
+                # integrity_check can visit virtual tables even outside the adapter's queries.
+                if kind in {"virtual", "shadow"}:
+                    _fail("The Local catalogue requires ordinary tables for the supported schema.")
                 if kind == "table":
                     tables.add(name)
                 elif name in REQUIRED_V8_TABLES or name == "schema_migrations":
