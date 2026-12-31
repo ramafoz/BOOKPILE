@@ -10,6 +10,8 @@ import sys
 from urllib.parse import urlsplit
 
 PRIVATE = runpy.run_path(str(Path(__file__).with_name("provision_private.py")))
+ACCEPTANCE = runpy.run_path(str(Path(__file__).with_name("verify-acceptance.py")))
+RELEASE = runpy.run_path(str(Path(__file__).with_name("fetch-release.py")))
 PROJECT = "bookpile-production"
 VOLUME = PROJECT + "_postgres-data"
 NETWORK = PROJECT + "_backend"
@@ -43,6 +45,21 @@ def check_container(container, image):
                     for m in container["Mounts"]), "unexpected database container")
 
 
+def selected_api(private, files):
+    raw = PRIVATE["read_private"](private, "production-release.json", 0, 0)
+    require(raw, "missing production selection")
+    version = json.loads(raw)["version"]
+    record = ACCEPTANCE["verify"](version, raw)
+    identity = RELEASE["CANDIDATES"][version]
+    require(identity == (record["commit"], record["evidence"], record["migration"]),
+            "unexpected release")
+    for name in (".env.production", PRIVATE["RUNTIME"], ".env.backup"):
+        settings = PRIVATE["parse"](files[name].decode())
+        require(settings[PRIVATE["APP"] + "DEPLOYMENT_REVISION"] == record["commit"],
+                "private revision mismatch")
+    return RELEASE["IMAGE"] + "@" + record["images"]["api"]
+
+
 def database(host, mode, user, private, destinations):
     root = host.ROOT / "etc/bookpile"
     server = host.ROOT / "opt/bookpile/server"
@@ -59,9 +76,10 @@ def database(host, mode, user, private, destinations):
     def state():
         files = PRIVATE["snapshot"](private, destinations)
         require(tuple(files) == PRIVATE["FILES"], "complete private preparation first")
+        api = selected_api(private, files)
         refs = json.loads(host.run(*compose, "config", "--format", "json"))["services"]
-        images = [docker("image", "inspect", "--format", "{{.Id}}", refs[k]["image"])
-                  for k in ("db", "api")]
+        images = [docker("image", "inspect", "--format", "{{.Id}}", ref)
+                  for ref in (refs["db"]["image"], api)]
         volumes = docker("volume", "ls", "--format", "{{.Name}}").splitlines()
         containers = docker("ps", "-aq", "--no-trunc", "--filter",
                             "label=com.docker.compose.project=" + PROJECT).splitlines()

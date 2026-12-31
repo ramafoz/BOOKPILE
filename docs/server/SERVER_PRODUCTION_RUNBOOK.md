@@ -504,12 +504,46 @@ production installation procedure.** Wait for the reviewed database sequence,
 immutable release and explicit deployment approval. The existing staging
 procedure remains independent.
 
+### First production image selection
+
+For a new production host only, after independently verifying the host
+binding and the operator-approved release. Never run privileged code from
+the writable checkout. Install reviewed copies of fetch-release.py and
+verify-acceptance.py together under /usr/local/libexec/bookpile-release/
+with the matching acceptance/<version>.json beneath that directory.
+Use root-owned directories and files without group or other write access.
+Check all copies against the current reviewed revision. The reviewed
+database installer also needs both scripts beside provision_database.py.
+Review withdrawn pins before selection. Keep the staging helper separate.
+
+Provision /etc/bookpile/ghcr-production independently (root:root, 0600,
+single-link regular file, same username:token format as staging, dedicated
+read-only package credential). Never reuse staging or workstation tokens.
+After separate approval, substitute the exact accepted version below:
+
+```bash
+sudo /usr/bin/python3 -I -B /usr/local/libexec/bookpile-release/fetch-release.py --target production --version VERSION --fetch
+```
+
+The helper checks the production binding and approved record, compares the
+private evidence and all references, and verifies all three local images
+before recording /etc/bookpile/production-release.json (root:root, 0600).
+The file contains the pinned acceptance record, independent of secrets.
+Partial pulls may remain cached. Repeating the same selection rechecks the
+images. A conflicting selection requires review. Never remove the file to
+force an update. This procedure never starts services or changes the host
+access policy. Candidate three still requires the restricted web gate.
+
 ### First production database
 
 For a new production host only, after foundation, inactive components and
 19/19 verified private files. Independently confirm the authorized release,
 local API and PostgreSQL image identities and Compose checkout before starting.
-Immutable image selection belongs to I3. This phase never builds or pulls.
+Complete first production image selection first. The database phase checks
+the protected record against the trusted pin and the deployment, runtime
+and backup revisions. It resolves the API by the exact accepted registry
+digest and runs the installer using that local image ID. PostgreSQL remains
+the independent Compose dependency. This phase never builds or pulls.
 Keep the final origin restricted. Do not use this path for updates, staging,
 existing databases, restores or credential changes.
 

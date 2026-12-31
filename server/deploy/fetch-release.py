@@ -48,14 +48,15 @@ def private_file(path):
     return path.read_bytes()
 
 
-def host_auth():
+def host_auth(target="staging"):
+    require(target in ("staging", "production"), "unknown target")
     for path in (PRIVATE.parent, PRIVATE):
         meta = path.lstat()
         require(stat.S_ISDIR(meta.st_mode) and meta.st_uid == 0 and not meta.st_mode & 0o022,
                 "unsafe host configuration directory")
-    require(private_file(PRIVATE / "host-environment") == b"staging\n",
-            "only bound staging hosts can fetch candidates")
-    credentials = private_file(PRIVATE / "ghcr-staging").strip()
+    require(private_file(PRIVATE / "host-environment") == (target + "\n").encode(),
+            "wrong host binding")
+    credentials = private_file(PRIVATE / ("ghcr-" + target)).strip()
     require(re.fullmatch(rb"[A-Za-z0-9-]+:[A-Za-z0-9_]+", credentials), "invalid pull credentials")
     return base64.b64encode(credentials).decode("ascii")
 
@@ -162,9 +163,11 @@ def verify_registry_image(image, bearer):
     return {"digest": digest, "mediaType": manifest["mediaType"], "size": len(raw)}
 
 
-def fetch(version, auth):
+def fetch(version, auth, *, acceptance=None):
     bearer = access(auth)
     images = validate(version, evidence(CANDIDATES[version][1], bearer))
+    if acceptance is not None:
+        acceptance(version, CANDIDATES[version], images, IMAGE)
     descriptors = {name: verify_registry_image(image, bearer) for name, image in images.items()}
     with tempfile.TemporaryDirectory(dir="/run", prefix="bookpile-pull-") as directory:
         config = Path(directory) / "config.json"
@@ -191,15 +194,49 @@ def fetch(version, auth):
     return images
 
 
+def select_production(version):
+    """First selection only. Run from a reviewed root-owned installation."""
+    import runpy
+
+    auth = host_auth("production")
+    directory = Path(__file__).parent
+    verifier = runpy.run_path(str(directory / "verify-acceptance.py"))
+    data = (directory / "acceptance" / (version + ".json")).read_bytes()
+    verifier["verify"](version, data)
+    destination = PRIVATE / "production-release.json"
+    if os.path.lexists(destination):
+        require(private_file(destination) == data, "existing selection differs")
+
+    def match(name, identity, images, repository):
+        verifier["match_candidate"](name, data, identity, images, repository)
+
+    fetch(version, auth, acceptance=match)
+    with tempfile.TemporaryDirectory(dir=PRIVATE) as temporary:
+        path = Path(temporary) / "selection"
+        with path.open("xb") as pending:
+            pending.write(data)
+            pending.flush()
+            os.fsync(pending.fileno())
+        try:
+            os.link(path, destination)
+        except FileExistsError:
+            require(private_file(destination) == data, "selection changed")
+    print("Production images verified and selected. No database or application started.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", choices=CANDIDATES, default=next(iter(CANDIDATES)))
-    parser.add_argument("--fetch", action="store_true", help="download to staging cache only")
+    parser.add_argument("--version", choices=CANDIDATES)
+    parser.add_argument("--target", choices=("staging", "production"), default="staging")
+    parser.add_argument("--fetch", action="store_true", help="cache images and select on first production install")
     parser.add_argument("--deployment", action="store_true", help="verify host and report pinned identity")
     args = parser.parse_args()
+    if args.target == "production" and (not args.version or not args.fetch or args.deployment):
+        parser.error("production requires explicit --version and --fetch without --deployment")
+    args.version = args.version or next(iter(CANDIDATES))
     commit, digest, migration = CANDIDATES[args.version]
     if not args.deployment:
-        print("Staging candidate", args.version, digest, migration)
+        print(args.target.capitalize() + " candidate", args.version, digest, migration)
     if not args.fetch and not args.deployment:
         print("Available:", *CANDIDATES)
         return
@@ -209,6 +246,9 @@ def main():
     os.umask(0o077)
     with open("/run/bookpile-release.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.target == "production":
+            select_production(args.version)
+            return
         auth = host_auth()
         if args.deployment:
             print(commit, digest, migration)
