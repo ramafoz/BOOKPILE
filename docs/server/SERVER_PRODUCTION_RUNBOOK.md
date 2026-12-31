@@ -50,7 +50,7 @@ command output or credentials. Production requires separate authorization.
 |---|---|
 | Base | `provision-ubuntu-host.sh` requires Ubuntu 24.04, system Python and an existing trusted operator. See [host preparation](#one-time-host-preparation) for planning and first-install behavior. Verify SSH separately. |
 | Application | Compose supplies PostgreSQL, API, mail worker, Caddy/web and the separate administration profile. Check running services and published bindings. Migration, maintenance, backup, verifier and role provisioning are jobs. They need no permanent running container. Python application dependencies, PostgreSQL backup clients and the frontend build belong in images. |
-| Host integration | Compare operator-owned private files, root-installed helpers, monitoring files, audit runtime directory and tmpfiles rule, console socket, console health directory, journal policy file and UID 10001 Caddy logs against the [operations runbook](SERVER_OPERATIONS_AND_SECURITY.md). Use the separate [bound host edge phase](SERVER_OPERATIONS_AND_SECURITY.md#bound-host-edge-phase) for Fail2ban and nftables after restricted deployment generates defensive events. Timer activation does not enable blocking. |
+| Host integration | Compare operator-owned private files, root-installed helpers, monitoring files, audit runtime directory and tmpfiles rule, console socket, console health directory, journal policy file and UID 10001 Caddy logs against the [operations runbook](SERVER_OPERATIONS_AND_SECURITY.md). Use the separate [bound host edge phase](SERVER_OPERATIONS_AND_SECURITY.md#bound-host-edge-phase) for Fail2ban and nftables after deployment generates defensive events. Timer activation does not enable blocking. |
 | Scheduling | Compare all nine timer templates under `server/deploy/systemd` with effective loaded timers, calendar, persistence, service target, checkout and direct Compose environment arguments where applicable. Use the rendered units for the target. Staging also accepts the original local-time calendars on a UTC host. |
 | Host services | Count failed `bookpile-*` units, including individual socket service instances, without printing identifiers. For both APT timers check enabled and active state, matching service and a scheduled next run. This does not establish package selection or installation. |
 
@@ -225,9 +225,9 @@ matching login name.
    so staging is unaffected.
 2. Keep TCP 22 reachable for roaming operators. Limit incoming web traffic
    to TCP 80 and 443 when needed. Deny other inbound traffic, including
-   direct database and internal API ports. Preserve restricted access to
-   the final origin **and API** during rehearsals. Verify that restriction
-   independently before exposing the application. Do not rely on UFW to
+   direct database and internal API ports. Serve the login page directly
+   over HTTPS. Verify anonymous denial of private data and administrative
+   access from an independent browser. Do not rely on UFW to
    filter Docker publications.
 3. Check provider IPv6 allocation, host global IPv6 addresses and DNS
    separately. The beta has no public IPv6 or AAAA record. Stop for review
@@ -460,7 +460,7 @@ Prepare the following inputs before applying:
   region, locked bucket and backup credentials. If the provider cannot supply
   independent source credentials, stop for the ADR 0019 decision. No exception
   is implicit. Distinct strings do not prove permissions or isolation.
-- TLS contact address and the temporary Caddy bcrypt verifier described below.
+- TLS contact address for the final HTTPS origin.
   Supply values literally without surrounding quotes. Single quotes, backslashes,
   controls and leading or trailing whitespace are unsupported. Never modify
   credentials to make them fit.
@@ -544,7 +544,7 @@ the protected record against the trusted pin and the deployment, runtime
 and backup revisions. It resolves the API by the exact accepted registry
 digest and runs the installer using that local image ID. PostgreSQL remains
 the independent Compose dependency. This phase never builds or pulls.
-Keep the final origin restricted. Do not use this path for updates, staging,
+Keep invitations closed. Do not use this path for updates, staging,
 existing databases, restores or credential changes.
 
 From the approved checkout as the trusted operator:
@@ -588,42 +588,27 @@ if independent backup source access is unavailable. Verify actual runtime roles
 in API and worker after deployment, then check readiness before enabling host
 jobs. First installation never creates a BOOKPILE user.
 
-### Restricted rehearsal access
+### Public production login
 
-Keep the provider restriction in place until the reviewed web image has
-passed independent negative checks. Use the image default command. Do not
-override it or the environment from a shell. Check the host marker, target,
-DNS and final HTTPS origin independently before starting Compose. The web
-entry script permits ungated staging only at its existing canonical origin.
-Production requires a distinct HTTPS hostname and a bcrypt verifier. Missing
-or inconsistent settings stop startup. There is no public production mode
-in this release. Removing the gate requires separate launch authorization
-and a reviewed change. Never select staging to bypass it.
+From the first authorized production startup, anonymous visitors to
+`https://bookpile.gal` reach the BOOKPILE sign-in screen directly. Public
+routes include account verification, password recovery and invitation
+redemption. Registration requires a valid invitation. Keep invitations
+closed until the separate opening decision. Use only disposable rehearsal
+data before real use is approved.
 
-Use a unique, random temporary password kept in the operator password manager,
-separate from BOOKPILE and provider credentials. Generate the verifier with
-interactive `caddy hash-password` from the reviewed image on the trusted host
-(bcrypt cost 10–14). Never pass plaintext as an argument or environment value.
-Store only the verifier in single quotes under `BOOKPILE_REHEARSAL_HASH` in
-the protected production Compose file of environment values, outside the
-application runtime file. Single quotes preserve dollar signs. Do not publish
-rendered Compose, Caddy configuration, container inspection or credentials.
+Candidate three predates this policy and requires an extra password.
+Do not select it for the first production installation. Publish and accept
+a replacement under separate authorization. Keep the staging target on
+its own origin. Never switch environments to bypass a startup check.
 
-The browser prompts for user `rehearsal` over HTTPS before application access.
-Use a dedicated browser profile and close it after testing. Caddy removes
-Authorization before proxying. BOOKPILE sessions, CSRF, passkeys and roles
-remain independently required. No anonymous API or health exception exists.
-The internal Docker readiness probe goes directly to the API. During rehearsal
-do not send the password to external monitors or interpret an anonymous 401
-as application readiness.
-
-Before widening access, verify from an independent client that the root,
-assets, admin page, API and both health paths challenge with HTTP 401 without
-credentials and with invalid credentials. Verify the correct gate password
-loads the SPA and health endpoints but cannot access private data on its own.
-Check login, passkeys and logout on the final origin in the planned operator
-session. Record only outcomes. Stop on any discrepancy. These live checks
-remain pending.
+Check the host marker, DNS, final origin and HTTPS independently. Use the
+image default command. A leftover BOOKPILE_REHEARSAL_HASH stops startup
+for review. Do not supply an edge password. Check the login page and
+health endpoints without HTTP credentials, denial of anonymous private
+API and admin access, and rejection of registration without an invitation.
+Check login, passkeys and logout on the final origin during acceptance.
+Record only sanitized outcomes.
 
 ## Preflight and build (historical manual reference)
 

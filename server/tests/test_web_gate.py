@@ -14,8 +14,9 @@ VERIFIER = "$2a$12$" + "x" * 53
 
 @pytest.mark.skipif(os.name == "nt" or not shutil.which("sh"), reason="POSIX image startup")
 @pytest.mark.parametrize("target,verifier,secure,expected", [
-    ("production", VERIFIER, True, "production"),
-    ("production", "", True, None),
+    ("production", VERIFIER, True, None),
+    ("production", "", True, "production"),
+    ("production", "", False, None),
     ("production", "x" * 60, True, None),
     ("production", VERIFIER, False, None),
     ("production", VERIFIER[:-1] + "\n", True, None),
@@ -49,6 +50,7 @@ def test_image_uses_guard_and_protects_both_upstreams():
     assert 'CMD ["/usr/local/bin/start-web"]' in (docker / "web.Dockerfile").read_text()
     config = (docker / "Caddyfile").read_text()
     assert "import gate-{$BOOKPILE_EDGE_POLICY:production}" in config
+    assert "basic_auth" not in config
     assert config.count("header_up -Authorization") == 3
     assert config.count("user_id delete") == 2
     web = (SERVER / "compose.production.yaml").read_text().split("\n  web:")[1]

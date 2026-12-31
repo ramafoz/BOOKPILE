@@ -30,7 +30,7 @@ A timely verified daily backup and demonstrable recovery remain essential.
 ## Delivery rehearsal
 
 Exercise normal and additive-schema updates, failed health checks and
-compatible rollback on staging. On restricted production with disposable
+compatible rollback on staging. On production with disposable
 data, perform a normal promotion and application rollback. Exercise real
 schema changes there when the candidate includes them. Preserve newly added
 records across rollback. Compare accounts, libraries, books, readings and
@@ -122,7 +122,8 @@ Rehearse the reserved-name SSH creation procedure with disposable identities.
 The existing role-assignment command requires an existing account. Separately
 authorize creation of the verified production administrator, explicit platform
 assignment and passkey enrolment. Verify audit, recovery readiness and access.
-Start with restricted operator access only after the prerequisites for
+The login page is public from first startup. Keep registration invitation-only.
+Start with operator-only use of private accounts after the prerequisites for
 handling real data are met. Require signed GO before inviting one trusted
 person. Observe normal use before expanding gradually. NO-GO keeps invitations
 closed. Keep the two staging assignments until the permanent staging operator
