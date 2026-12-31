@@ -270,6 +270,39 @@ the existing passkey. The staging Sentry feed showed only a previously
 resolved issue at review time. These checks establish functional staging
 acceptance only. They do not authorize production promotion.
 
+## Portable staging acceptance
+
+The [third candidate record](../../server/deploy/acceptance/2026.12.30-d174b5cb6c2a.json)
+binds the reviewed staging outcome to the original evidence digest, source
+commit, migration and three service digests. The security decision refers
+to the documented private beta risk review. Rollback remains unverified.
+The original registry manifest stays unchanged.
+
+From the reviewed checkout run this offline check without credentials:
+
+```bash
+python3 -I -B server/deploy/verify-acceptance.py --version 2026.12.30-d174b5cb6c2a
+```
+
+Use --record PATH to check a separately transferred file. The trusted
+verifier pins the complete reviewed JSON by SHA-256 after CRLF to LF
+normalization. A missing, altered or unlisted record fails. Trust rests
+on the reviewed repository and independently protected verifier, with no
+separate signing key. Never run a verifier supplied by an untrusted record
+source. An old verifier cannot know about later withdrawals.
+
+For each acceptance, compare the deployment marker with verified private
+release evidence and operator results. Review the public fields and pin
+together in a PR. Keep reports, credentials and recovery identifiers private.
+Withdraw eligibility by removing the pin and updating the trusted verifier.
+
+The offline command checks the record only. Before promotion the host must
+use a current approved verifier, validate the original private bundle and
+call match_candidate with the reviewed candidate tuple, validated images
+and fixed repository from fetch-release.py. Require exact agreement and
+separate operator approval. This check neither enables production downloads
+nor changes the staging installer.
+
 ## Runtime image checks
 
 The API and backup builders install into pip-free virtual environments
