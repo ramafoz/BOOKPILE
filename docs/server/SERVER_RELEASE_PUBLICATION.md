@@ -243,6 +243,33 @@ Only after a successful deployment and compatibility review may the
 operator separately authorize the staging rollback procedure. No automatic
 candidate rollback, database downgrade, data restoration or production use.
 
+## Candidate three staging acceptance
+
+On 2026-12-31 at 09:11:18 UTC the staging deployment marker recorded
+`2026.12.30-d174b5cb6c2a` (checkout `1d7e594`, previous application `55ae7bd`).
+The database was already at `0036_catalogue_order`. The operator confirmed
+DEPLOY after all three images verified. SSH disconnected during backup.
+After reconnecting, the operator observed the original process continuing
+and confirmed completion without a retry. This single observation does
+not guarantee survival of future disconnects.
+
+The marker matched the third candidate evidence digest and recorded the
+verified backup ID and both rollback configuration files (0600). The API,
+worker and audit service ran the same verified API image. Web matched its
+own digest. All four showed zero restarts. The backup image reference was
+recorded separately. PostgreSQL stayed up. Audit previously ran an older
+image than the previous API, so restoring the prior configuration alone
+would not reproduce that exact mix. No rollback or restore was exercised.
+
+Public live and ready checks returned the target revision, with database
+and private objects ready. The marker followed the deep check. Audit
+verification passed at 09:24 UTC and operations at 09:30 UTC, with mail
+ready and zero failed or overdue items. The operator confirmed login,
+catalogue, covers, map, password recovery and administrative access using
+the existing passkey. The staging Sentry feed showed only a previously
+resolved issue at review time. These checks establish functional staging
+acceptance only. They do not authorize production promotion.
+
 ## Runtime image checks
 
 The API and backup builders install into pip-free virtual environments
