@@ -334,8 +334,8 @@ constitute implementation or authorization to change a host.
   published and compared. [Cache-only retrieval](server/SERVER_RELEASE_PUBLICATION.md#staging-cache-rehearsal)
   tested offline with private evidence readback on the workstation.
   [Staging candidate deployment](server/SERVER_RELEASE_PUBLICATION.md#staging-candidate-deployment)
-  simulated locally. [First cache rehearsal](server/SERVER_RELEASE_PUBLICATION.md#docker-29-cache-rehearsal)
-  stopped at API identity verification. Retry, acceptance and production promotion remain open.
+  simulated locally. [Staging verified all three cached images](server/SERVER_RELEASE_PUBLICATION.md#docker-29-cache-rehearsal)
+  on 2026-12-30. Deployment, acceptance and production promotion remain open.
 - [ ] 4. Rehearse verified updates, compatible rollback and failure handling
   under the [delivery protocol](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#delivery-rehearsal).
 - [ ] 5. Verify encrypted daily backups, 29-day retention and isolated

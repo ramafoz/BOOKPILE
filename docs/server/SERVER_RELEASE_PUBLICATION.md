@@ -174,12 +174,20 @@ still builds locally and must not be used to claim digest-based promotion.
 
 On 2026-12-30 the workstation reader verified the third candidate bundle
 against its published digest using existing operator access. Docker pulls,
-host credentials and host binding were simulated in tests. Real host
-retrieval, compatibility, acceptance and production use need separate evidence.
+host credentials and host binding were simulated in those workstation tests.
 
 ## Docker 29 cache rehearsal
 
-On 2026-12-30 staging passed candidate preflight. The first cache attempt
+On 2026-12-30 the operator confirmed the existing staging host by its short
+hostname, checkout, configured origin and deployed revision. The privileged
+inventory reported 111 OK and one review (restart pending), with no missing,
+unknown or pending checks. All nine timers reported recent success, including
+an independently confirmed backup check. Docker had 66 GB available.
+
+The operator installed the staging marker and dedicated read-only GHCR
+credential (root-owned, 0600) and verified the protected helper (root-owned,
+0644). At checkout `0eeefa9`, preflight for `2026.12.30-d174b5cb6c2a` reported
+`55ae7bd` as current, audit enabled and a mandatory backup. The first cache attempt
 stopped after pulling the API. Docker 29.10 reported the manifest digest
 as the image ID and provided its matching descriptor. The original check
 expected the configuration ID. No deployment or acceptance occurred.
@@ -189,8 +197,14 @@ configuration blob by digest, their binding and the Linux AMD64 platform.
 Local inspection still requires the exact repository digest and platform.
 A configuration ID is accepted directly. A manifest ID requires a matching
 descriptor (digest, media type and byte size). Any supplied descriptor must
-match. Reinstall the reviewed helper under separate authorization before
-retrying cache retrieval. Keep candidate three unchanged.
+match.
+
+After PR #260 the operator advanced the checkout to `7d4c85e`, replaced
+the helper and confirmed byte equality. The authorized cache-only retry
+on Docker 29.10.0 verified API, web and backup for the same third candidate.
+The application remained at `55ae7bd`. This established private retrieval
+and local image verification only. No migration, service replacement,
+staging acceptance or production promotion took place.
 
 ## Staging candidate deployment
 
