@@ -27,7 +27,6 @@ def fixture(label):
         "BOOKPILE_SERVER_ADMIN_OPERATOR_EMAIL": "admin@fixture.test",
         "BOOKPILE_SERVER_ACCOUNT_REVIEW_EMAIL": "review@fixture.test",
         "BOOKPILE_TLS_EMAIL": "tls@fixture.test",
-        "BOOKPILE_REHEARSAL_HASH": "$2a$12$" + "x" * 53,
         "Application S3 ENDPOINT_URL": "https://source.fixture.test",
         "Encrypted backup destination ENDPOINT_URL": "https://archive.fixture.test",
     }.get(label, uuid4().hex)
@@ -72,7 +71,6 @@ def test_resume_at_every_boundary():
 
 @pytest.mark.parametrize("label,value", [
     ("Final bare production hostname", "staging.bookpile.gal"),
-    ("BOOKPILE_REHEARSAL_HASH", "plaintext"),
     ("BOOKPILE_SERVER_SMTP_PASSWORD", "fault\nEXTRA=1"),
     ("BOOKPILE_SERVER_SMTP_USERNAME", "replace-me"),
     ("BOOKPILE_SERVER_ERROR_REPORTING_DSN", "http://insecure.test"),

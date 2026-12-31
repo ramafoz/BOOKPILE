@@ -310,7 +310,7 @@ for the twelve release requirements below. Approval of the design does not
 constitute implementation or authorization to change a host.
 
 - [ ] 1. Prepare and verify a reproducible, protected production VPS with
-  targeted comparison against staging and restricted access on the final domain.
+  targeted comparison against staging and public login with invitation-only registration.
   [Staging inventory and restart](server/SERVER_PRODUCTION_RUNBOOK.md#staging-inventory-and-restart-2026-12-23)
   verified on 2026-12-24, including all nine scheduled jobs and automatic
   security updates.
@@ -319,8 +319,8 @@ constitute implementation or authorization to change a host.
   and [group activation](server/SERVER_PRODUCTION_RUNBOOK.md#controlled-host-activation)
   tested in simulation. [SSH policy and provider checks](server/SERVER_PRODUCTION_RUNBOOK.md#ssh-and-provider-firewall)
   prepared for rehearsal. [D6 edge phase](server/SERVER_OPERATIONS_AND_SECURITY.md#bound-host-edge-phase)
-  tested in simulation. [Restricted rehearsal access](server/SERVER_PRODUCTION_RUNBOOK.md#restricted-rehearsal-access)
-  prepared for production. [Private configuration](server/SERVER_PRODUCTION_RUNBOOK.md#separate-application-configuration)
+  tested in simulation. [Public production login](server/SERVER_PRODUCTION_RUNBOOK.md#public-production-login)
+  requires a new reviewed web release before first startup. [Private configuration](server/SERVER_PRODUCTION_RUNBOOK.md#separate-application-configuration)
   tested with synthetic inputs. [First database installation](server/SERVER_PRODUCTION_RUNBOOK.md#first-production-database)
   prepared for rehearsal. Live installation and verification remain open.
 - [ ] 2. Verify independent data, credentials and provider permissions,

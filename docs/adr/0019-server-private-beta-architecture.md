@@ -33,7 +33,7 @@ can delay a release. Local copies preserve operation and rollback.
 | Service | Boundary |
 | --- | --- |
 | IONOS | Separate Spanish VPSs. Staging has 4 vCPU, 4 GB RAM and 120 GB disk. Production has 4 vCPU, 8 GB RAM and 240 GB disk. Each runs its own PostgreSQL. |
-| Dinahosting DNS | Keep staging on its subdomain. Use the final apex domain under restricted access for production rehearsals. Caddy handles HTTPS separately. |
+| Dinahosting DNS | Keep staging on its subdomain. Serve the BOOKPILE login directly at the final HTTPS apex from first production startup. Registration requires a valid invitation. Caddy handles HTTPS separately. |
 | Dinahosting S3 | Separate private accounts, buckets and keys within the 100 GB allocation. Staging has 1 GB. A 10 GB production allocation is a sizing estimate. Validate isolation and resolve backup read access before use. |
 | Dinahosting mail | One operator inbox for contact and administrative confirmations. The existing account-appeal alias forwards there. Use independent sending credentials per environment. Direct replies to the central inbox. Sender names remain configurable. |
 | Backblaze B2 EU | Separate locked backup buckets, restricted keys and independent encryption secrets under one provider account. Keep recovery access separate from application access. |

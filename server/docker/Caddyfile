@@ -5,16 +5,13 @@
 	email {$BOOKPILE_TLS_EMAIL}
 }
 
-# Only the image entry script selects the staging policy on a deployed host.
+# Both origins serve the login page directly. The API enforces invitations and sessions.
 (gate-staging) {
 	encode zstd gzip
 }
 
 (gate-production) {
 	encode zstd gzip
-	basic_auth {
-		rehearsal {$BOOKPILE_REHEARSAL_HASH}
-	}
 }
 
 {$BOOKPILE_SITE_ADDRESS} {

@@ -1,7 +1,5 @@
 import os
 import socket
-import secrets
-import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from subprocess import Popen
@@ -28,11 +26,11 @@ LOGIN = {"identifier": "test_operator", "password": "disposable test password"}
 SPA = "<html>Server SPA fixture</html>"
 
 
-@pytest.fixture(params=["api", "caddy", "restricted"])
+@pytest.fixture(params=["api", "caddy", "production"])
 def browser(request, session, monkeypatch, tmp_path):
     caddy = os.getenv("BOOKPILE_TEST_CADDY")
     through_edge = request.param != "api"
-    restricted = request.param == "restricted"
+    production = request.param == "production"
     if through_edge and not caddy:
         pytest.skip("Set BOOKPILE_TEST_CADDY to exercise the real Caddy route")
 
@@ -61,14 +59,7 @@ def browser(request, session, monkeypatch, tmp_path):
                     yield client, ELIGIBILITY_PATH
                 return
 
-            password = secrets.token_urlsafe(24)
-            verifier = ""
-            if restricted:
-                verifier = subprocess.run(
-                    [caddy, "hash-password"], input=password.encode(), capture_output=True,
-                    check=True,
-                ).stdout.decode().strip()
-
+            if production:
                 @app.middleware("http")
                 async def reject_leaked_credentials(request, call_next):
                     if "authorization" in request.headers:
@@ -101,8 +92,7 @@ def browser(request, session, monkeypatch, tmp_path):
                 stdout=log, stderr=log,
                 env={
                     **os.environ,
-                    "BOOKPILE_EDGE_POLICY": "production" if restricted else "staging",
-                    "BOOKPILE_REHEARSAL_HASH": verifier,
+                    "BOOKPILE_EDGE_POLICY": "production" if production else "staging",
                     "BOOKPILE_SITE_ADDRESS": origin,
                     "BOOKPILE_TLS_EMAIL": "fixture@example.invalid",
                     "BOOKPILE_DEPLOYMENT_REVISION": "test",
@@ -119,24 +109,22 @@ def browser(request, session, monkeypatch, tmp_path):
                         deadline = monotonic() + 10
                         while monotonic() < deadline and proxy.poll() is None:
                             try:
-                                if server.started and client.get("/").status_code == (401 if restricted else 200):
+                                if server.started and client.get("/").status_code == 200:
                                     break
                             except httpx.TransportError:
                                 pass
                             sleep(0.05)
                         else:
                             pytest.fail("Caddy or the disposable API did not start")
-                        if restricted:
-                            for route in ("/", "/assets/app.js", PAGE_PATH, "/api/v1/auth/me",
-                                          "/health/live", "/health/ready", "/.env"):
-                                denied = client.get(route)
-                                assert denied.status_code == 401
-                                assert denied.headers["www-authenticate"].startswith("Basic")
-                            assert client.get("/", auth=("rehearsal", "wrong")).status_code == 401
-                            client.auth = ("rehearsal", password)
-                            assert client.get("/").text == SPA
+                        if production:
+                            landing = client.get("/")
+                            assert landing.status_code == 200 and landing.text == SPA
+                            assert "www-authenticate" not in landing.headers
+                            assert client.get(PAGE_PATH).status_code == 404
                             assert client.get("/health/live").status_code == 200
                             assert client.get("/api/v1/auth/me").status_code == 401
+                            assert client.get("/api/v1/auth/me", auth=("dummy", "dummy")).status_code == 401
+                            assert client.post("/api/v1/auth/register", json={}).status_code == 422
                         yield client, PAGE_PATH
                 finally:
                     proxy.terminate()

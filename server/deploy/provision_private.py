@@ -30,7 +30,6 @@ RECEIPT = "private-configuration.sha256"
 DOMAIN = r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
 EMAIL = r"[^@\s<>]+@" + DOMAIN
 UUID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
-HASH = r"\$2[aby]\$1[0-4]\$[./A-Za-z0-9]{53}"
 
 
 def require(condition):
@@ -163,6 +162,7 @@ def generate(previous, ask=hidden):
     yield ".env.backup", encode(backup)
 
     old = fields(".env.production")
+    require(not old.get("BOOKPILE_REHEARSAL_HASH"))
     deploy = {k: v for k, v in base.items() if not k.startswith(APP)}
     deploy.update({
         APP + "ENVIRONMENT": "production", APP + "DEPLOYMENT_REVISION": revision,
@@ -174,7 +174,6 @@ def generate(previous, ask=hidden):
         "BOOKPILE_ENV_FILE": RUNTIME, "BOOKPILE_A3_RUNTIME_ENV_FILE": RUNTIME,
         "BOOKPILE_SITE_ADDRESS": "https://" + domain,
         "BOOKPILE_TLS_EMAIL": entry(old, "BOOKPILE_TLS_EMAIL", EMAIL),
-        "BOOKPILE_REHEARSAL_HASH": entry(old, "BOOKPILE_REHEARSAL_HASH", HASH),
     })
     yield ".env.production", encode(deploy)
     yield KEY, previous[KEY] if KEY in previous else secrets.token_bytes(32)
