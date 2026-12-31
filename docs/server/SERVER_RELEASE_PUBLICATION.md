@@ -300,8 +300,10 @@ The offline command checks the record only. Before promotion the host must
 use a current approved verifier, validate the original private bundle and
 call match_candidate with the reviewed candidate tuple, validated images
 and fixed repository from fetch-release.py. Require exact agreement and
-separate operator approval. This check neither enables production downloads
-nor changes the staging installer.
+separate operator approval. The standalone check does not download images.
+The [first production selection](SERVER_PRODUCTION_RUNBOOK.md#first-production-image-selection)
+uses this comparison before pulling any application image. Selection alone
+does not authorize startup. Staging remains the default fetch target.
 
 ## Runtime image checks
 

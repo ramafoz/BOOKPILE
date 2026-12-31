@@ -110,10 +110,19 @@ def test_offline_host_sequence(tmp_path, monkeypatch):
     server.mkdir(parents=True)
     (server / "compose.production.yaml").write_bytes((SERVER / "compose.production.yaml").read_bytes())
     fixture = runpy.run_path(str(SERVER / "tests/test_provision_private.py"))["fixture"]
-    files = dict(host.PRIVATE["generate"]({}, fixture))
+    selection = (SERVER / "deploy/acceptance/2026.12.30-d174b5cb6c2a.json").read_bytes()
+    candidate = json.loads(selection)
+    files = dict(host.PRIVATE["generate"]({}, lambda label: (
+        candidate["commit"] if label == "BOOKPILE_SERVER_DEPLOYMENT_REVISION" else fixture(label)
+    )))
     records = {host.PRIVATE["RECEIPT"]: b"synthetic"}
     monkeypatch.setitem(host.PRIVATE, "snapshot", lambda *_: files)
     monkeypatch.setitem(host.PRIVATE, "read_private", lambda fd, name, *_: records.get(name))
+    with pytest.raises(ValueError):
+        host.selected_api(None, files)
+    records["production-release.json"] = selection
+    with pytest.raises(ValueError):
+        host.selected_api(None, dict(host.PRIVATE["generate"]({}, fixture)))
     monkeypatch.setattr(host.sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("builtins.input", lambda _: "DATABASE PRODUCTION")
     changes = []
@@ -150,6 +159,7 @@ def test_offline_host_sequence(tmp_path, monkeypatch):
         return ""
 
     def installer(cmd, **kwargs):
+        assert host.RELEASE["IMAGE"] + "@" + candidate["images"]["api"] in cmd
         data = json.loads(kwargs["input"])
         changes.append("verify" if data["verify_only"] else "install")
         assert data["admin"] not in str(cmd) and data["admin"] not in str(kwargs["env"])

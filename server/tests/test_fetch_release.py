@@ -236,3 +236,57 @@ def test_pull_only_and_cleanup(monkeypatch, tmp_path, bundle, capsys, failure):
         assert len(calls) <= 2
     assert not list(tmp_path.iterdir())
     assert AUTH not in str(capsys.readouterr())
+
+
+@pytest.mark.parametrize("args", [[], ["--fetch"], ["--version", VERSION],
+                                  ["--fetch", "--version", VERSION, "--deployment"]])
+def test_production_requires_explicit_selection(monkeypatch, args):
+    monkeypatch.setattr(sys, "argv", ["fetch", "--target", "production", *args])
+    with pytest.raises(SystemExit) as exc:
+        release.main()
+    assert exc.value.code == 2
+
+
+def test_production_credentials_are_separate(monkeypatch):
+    def read(path):
+        return {"host-environment": b"production\n", "ghcr-production": b"fixture:synthetic"}[path.name]
+
+    monkeypatch.setattr(release, "private_file", read)
+    monkeypatch.setattr(Path, "lstat", lambda _: SimpleNamespace(st_mode=stat.S_IFDIR | 0o700, st_uid=0))
+    assert release.host_auth("production")
+    with pytest.raises(release.Refused):
+        release.host_auth()
+
+
+@pytest.mark.parametrize("mode", ["success", "conflict", "wrong", "partial"])
+def test_production_selection(tmp_path, monkeypatch, mode):
+    monkeypatch.setattr(release, "PRIVATE", tmp_path)
+    monkeypatch.setattr(release, "host_auth", lambda target: {"production": AUTH}[target])
+    monkeypatch.setattr(release, "private_file", Path.read_bytes)
+    output = tmp_path / "production-release.json"
+    data = (Path(release.__file__).parent / "acceptance" / (VERSION + ".json")).read_bytes()
+
+    def fetch(version, auth, *, acceptance):
+        assert mode != "conflict" and auth == AUTH
+        refs = {name: {"reference": release.IMAGE + "@" + digest}
+                for name, digest in json.loads(data)["images"].items()}
+        if mode == "wrong":
+            refs["web"] = refs["api"]
+        acceptance(version, release.CANDIDATES[version], refs, release.IMAGE)
+        if mode == "partial":
+            raise release.Refused("interrupted")
+
+    monkeypatch.setattr(release, "fetch", fetch)
+    if mode == "success":
+        release.select_production(VERSION)
+        release.select_production(VERSION)
+        assert output.read_bytes() == data
+    elif mode == "conflict":
+        output.write_bytes(b"other")
+        with pytest.raises(release.Refused):
+            release.select_production(VERSION)
+        assert output.read_bytes() == b"other"
+    else:
+        with pytest.raises((ValueError, release.Refused)):
+            release.select_production(VERSION)
+        assert not output.exists()
