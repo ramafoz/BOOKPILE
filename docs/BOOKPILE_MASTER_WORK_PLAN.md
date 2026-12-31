@@ -334,7 +334,8 @@ constitute implementation or authorization to change a host.
   published and compared. [Cache-only retrieval](server/SERVER_RELEASE_PUBLICATION.md#staging-cache-rehearsal)
   tested offline with private evidence readback on the workstation.
   [Candidate three passed staging functional acceptance](server/SERVER_RELEASE_PUBLICATION.md#candidate-three-staging-acceptance)
-  on 2026-12-31. Portable acceptance evidence and production promotion remain open.
+  on 2026-12-31. [Portable acceptance record](server/SERVER_RELEASE_PUBLICATION.md#portable-staging-acceptance)
+  verified offline. Production integration and promotion remain open.
 - [ ] 4. Rehearse verified updates, compatible rollback and failure handling
   under the [delivery protocol](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#delivery-rehearsal).
 - [ ] 5. Verify encrypted daily backups, 29-day retention and isolated
