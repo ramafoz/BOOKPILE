@@ -60,7 +60,7 @@ def selected_api(private, files):
     return RELEASE["IMAGE"] + "@" + record["images"]["api"]
 
 
-def database(host, mode, user, private, destinations):
+def database(host, mode, user, private, destinations, *, first_start=None):
     root = host.ROOT / "etc/bookpile"
     server = host.ROOT / "opt/bookpile/server"
     manifest = server / "compose.production.yaml"
@@ -107,6 +107,11 @@ def database(host, mode, user, private, destinations):
 
     initial = state()
     images, marker, sealed, files = initial
+    if first_start is not None:
+        require(sealed and marker, "verified database required")
+        return first_start(compose, docker, files, marker, lambda: require(
+            state() == initial, "database inputs changed"))
+    require(host.info(root / "startup-started") is None, "deployment already started")
     print("PRODUCTION database:", "verify only" if sealed else "resume" if marker else "new")
     print("Only PostgreSQL and a temporary installer may run. No image download.")
     if mode != "apply":
