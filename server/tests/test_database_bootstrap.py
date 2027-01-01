@@ -115,6 +115,9 @@ def test_offline_host_sequence(tmp_path, monkeypatch):
     files = dict(host.PRIVATE["generate"]({}, lambda label: (
         candidate["commit"] if label == "BOOKPILE_SERVER_DEPLOYMENT_REVISION" else fixture(label)
     )))
+    deployment = host.PRIVATE["parse"](files[".env.production"].decode())
+    for service, digest in candidate["images"].items():
+        assert deployment[f"BOOKPILE_{service.upper()}_IMAGE"] == host.RELEASE["IMAGE"] + "@" + digest
     records = {host.PRIVATE["RECEIPT"]: b"synthetic"}
     monkeypatch.setitem(host.PRIVATE, "snapshot", lambda *_: files)
     monkeypatch.setitem(host.PRIVATE, "read_private", lambda fd, name, *_: records.get(name))
@@ -170,7 +173,8 @@ def test_offline_host_sequence(tmp_path, monkeypatch):
         assert mode == 0o600 and path.name not in records
         records[path.name] = content
 
-    machine = SimpleNamespace(ROOT=tmp_path, SERVER=SERVER, ENV={"PATH": ""}, run=run, create_file=create)
+    machine = SimpleNamespace(ROOT=tmp_path, SERVER=SERVER, ENV={"PATH": ""}, run=run,
+                              create_file=create, info=lambda path: records.get(path.name))
     user = SimpleNamespace(name="fixture", home=tmp_path)
     monkeypatch.setattr(host.subprocess, "run", installer)
     host.database(machine, "plan", user, None, None)

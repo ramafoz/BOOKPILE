@@ -164,6 +164,16 @@ def generate(previous, ask=hidden):
     old = fields(".env.production")
     require(not old.get("BOOKPILE_REHEARSAL_HASH"))
     deploy = {k: v for k, v in base.items() if not k.startswith(APP)}
+    # Persist immutable references for subsequent scheduled Compose jobs too.
+    verifier = runpy.run_path(str(DEPLOY / "verify-acceptance.py"))
+    for version in verifier["PINS"]:
+        if version.endswith("-" + revision[:12]):
+            raw = (DEPLOY / "acceptance" / (version + ".json")).read_bytes()
+            record = verifier["verify"](version, raw)
+            require(record["commit"] == revision)
+            repository = runpy.run_path(str(DEPLOY / "fetch-release.py"))["IMAGE"]
+            for service, digest_value in record["images"].items():
+                deploy["BOOKPILE_" + service.upper() + "_IMAGE"] = repository + "@" + digest_value
     deploy.update({
         APP + "ENVIRONMENT": "production", APP + "DEPLOYMENT_REVISION": revision,
         APP + "PUBLIC_BASE_URL": "https://" + domain, DB: app_url,

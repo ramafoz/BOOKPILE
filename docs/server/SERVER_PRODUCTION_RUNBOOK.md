@@ -588,6 +588,48 @@ if independent backup source access is unavailable. Verify actual runtime roles
 in API and worker after deployment, then check readiness before enabling host
 jobs. First installation never creates a BOOKPILE user.
 
+### First production startup
+
+Only for a new production installation. Include the reviewed acceptance
+directory, verify-acceptance.py, fetch-release.py, provision_startup.py,
+activate_host.py and host-inventory.py in the protected installer alongside
+the database and private phases. At acceptance, review and add the exact
+direct-login web digest to PUBLIC_WEB. The empty set deliberately blocks all
+starts until then. Never add the third candidate. Generate private files for
+that accepted revision so scheduled Compose jobs also use the pinned images.
+Do not edit existing sealed files to change versions.
+
+Confirm provider separation, inactive timers, DNS, edge policy, mount
+permissions and the verified database above. Fetch and check clean main
+as the operator. From the protected installer, use the same operator as
+for database preparation:
+
+```sh
+sudo bash server/deploy/provision-ubuntu-host.sh --phase startup --target production --operator "$USER" --plan
+```
+
+The plan checks local receipts, Compose, images and database contents.
+Only with separate launch approval replace --plan with --apply and enter
+DEPLOY. Temporary containers check the application prefix and backup
+destination before the first-start exception to the pre-deployment backup.
+An existing installation always requires a verified pre-update backup and
+the separate update procedure. No build, migration or pull is part of startup.
+
+Expect internal services, API readiness and audit verification before web,
+then an immediate verified off-site backup, anonymous HTTPS application
+shell and revision probes, deep check and final service inspection. Confirm
+the rendered login separately. No account creation, invitations, timer
+activation or beta authorization follows from a successful start.
+
+On failure or disconnect, first check whether the installer is still running.
+Inspect root-only receipts in /etc/bookpile. Before startup-started, repeat
+the plan after diagnosis. Once started, never replay the empty-install path.
+Services may already be public. Compare live digests and health against the
+selection, reconcile any uploaded backup with startup-backup, and inspect
+startup-complete before activation. Stop and seek separate approval for
+manual continuation from the first unverified step. Never remove receipts,
+reset storage, roll back or restore automatically.
+
 ### Public production login
 
 From the first authorized production startup, anonymous visitors to
