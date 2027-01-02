@@ -23,6 +23,11 @@ DIGEST = r"sha256:[0-9a-f]{64}"
 PRIVATE = Path("/etc/bookpile")
 # Ordered by preference. Tags are display names, never a source of authority.
 CANDIDATES = {
+    "2027.01.01-8bde8d98da09": (
+        "8bde8d98da09a4dda951d46da70053018e52a8c2",
+        "sha256:db6d861cd01532cbd8cab0027ceba29b60a7ac389edc2dde9feb161edfa197c9",
+        "0036_catalogue_order",
+    ),
     "2026.12.30-d174b5cb6c2a": (
         "d174b5cb6c2a9c244b81c03b05511bbb715bac45",
         "sha256:f51bc1156b1f3840168a91884a1b8b406cff90db3caac7ac80936a03748442be",

@@ -337,8 +337,9 @@ constitute implementation or authorization to change a host.
   on 2026-12-31. [Portable acceptance record](server/SERVER_RELEASE_PUBLICATION.md#portable-staging-acceptance)
   verified offline. [First production image selection](server/SERVER_PRODUCTION_RUNBOOK.md#first-production-image-selection)
   and database integration simulated. [First production startup](server/SERVER_PRODUCTION_RUNBOOK.md#first-production-startup)
-  rehearsed with synthetic inputs only. A reviewed public-login candidate,
-  live host verification, startup and promotion remain open.
+  rehearsed with synthetic inputs only. [Fourth private candidate](server/SERVER_RELEASE_PUBLICATION.md#fourth-candidate-2027-01-01)
+  published and reviewed for staging. Its staging deployment and acceptance,
+  live production verification, startup and promotion remain open.
 - [ ] 4. Rehearse verified updates, compatible rollback and failure handling
   under the [delivery protocol](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#delivery-rehearsal).
 - [ ] 5. Verify encrypted daily backups, 29-day retention and isolated
