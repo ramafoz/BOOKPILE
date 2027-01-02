@@ -122,6 +122,68 @@ Readback used the operator workstation. Neither host pulled or ran the
 candidate in this exercise. The manifest declares `initial` and unverified
 rollback compatibility. No staging acceptance or promotion is implied.
 
+## Fourth candidate 2027-01-01
+
+[Main CI](https://github.com/ramafoz/BOOKPILE/actions/runs/53167520938)
+passed before one authorized [publication](https://github.com/ramafoz/BOOKPILE/actions/runs/53168163295)
+of `2027.01.01-8bde8d98da09` from `8bde8d98da09a4dda951d46da70053018e52a8c2`.
+The private manifest references candidate three's evidence digest as its
+predecessor. Anonymous access was denied. Workstation readback verified
+both bundles, layer hashes, registry image manifests and configuration
+identities, plus each Trivy report and CycloneDX inventory.
+
+| Artifact | Verified registry digest |
+| --- | --- |
+| Evidence manifest | `sha256:db6d861cd01532cbd8cab0027ceba29b60a7ac389edc2dde9feb161edfa197c9` |
+| API | `sha256:2cde3a7591ef7f11a9c57e0804b9399c26dbf6f3e386734c171cb70172af3ec6` |
+| Web | `sha256:12763332c1e583472efcc4d71498d3f7b617b149ebf97be7d2d1a01e64aee0f8` |
+| Backup | `sha256:d063a44a8b947803429e1132356124b69ee2d0f575c6536d5de52d8fdf4cd52e` |
+
+With Trivy 0.77.0, occurrences increased from 607 to 611 across 185
+identifiers (previously 183). Both scans had zero critical and the same
+129 high occurrences across 28 identifiers. Twenty-four occurrences moved
+from unknown to medium. Two new unclassified SQLite identifiers each
+appeared in API and backup. Web findings were unchanged. The only component
+name/version difference was pycparser 3.12 to 3.13 in API and backup.
+Keep detailed reports private.
+
+The operator accepted residual risk for staging. The Local ZIP reader
+opens SQLite read-only with triggers disabled and rejects virtual and
+shadow tables. Generated columns in ordinary tables remain a potential
+availability risk despite resource limits. Operational backups use
+PostgreSQL and object storage. Reassess on Debian fixes or exposure
+changes under the existing review policy. No production authorization
+or functional acceptance follows from catalogue inclusion.
+
+### Staging update and rollback assessment
+
+Both releases declare `0036_catalogue_order`. Compose, application source,
+frontend and migrations are unchanged between their commits. The Caddy
+and web startup changes remove the production password gate. Both expect
+the staging origin and an empty rehearsal hash. Confirm these conditions
+without printing secrets. Replace and verify the protected helper with
+separate approval before using the commands below.
+
+Use the ordinary staging SSH procedure. Before updating, verify the live
+third candidate, its three cached digest references, coordinated audit
+image, database head and backup health. Preserve both image sets. After
+the verified pre-update backup and deployment, check the fourth candidate
+marker, live identities, previous revision, backup ID and both protected
+configuration snapshots against candidate three. Recheck data compatibility
+and backup freshness before any separately approved reversal.
+
+Rollback compatibility remains unverified. The staging rollback script
+recreates application services including audit when recorded. It does not
+revert data or migrations. It does not enforce cache-only image use or
+independently verify every digest. If mutation fails its exit handler
+attempts to restore the forward application. Obtain approval covering that
+behavior before confirming ROLLBACK. On interruption inspect state before
+retrying. Verify identities, data preservation, public and deep health after
+each transition. Preserve the deployment evidence separately because the
+rollback marker omits candidate and evidence fields. Return to four via a
+separately approved candidate deployment with a fresh verified backup.
+First production startup has no previous deployment to restore.
+
 ## Staging cache rehearsal
 
 The operator selects a reviewed version, never a floating registry tag.
@@ -155,7 +217,7 @@ confirm the token's actual grant separately when issuing it.
 Only after explicit approval, outside deployment and cleanup windows:
 
 ```sh
-sudo /usr/bin/python3 -I -B /usr/local/libexec/bookpile-fetch-release.py --fetch --version 2026.12.30-d174b5cb6c2a
+sudo /usr/bin/python3 -I -B /usr/local/libexec/bookpile-fetch-release.py --fetch --version 2027.01.01-8bde8d98da09
 ```
 
 Production is refused. The command serializes fetches with
@@ -216,14 +278,14 @@ The installer revision may be newer than the candidate. The candidate must
 be an ancestor with unchanged Compose configuration.
 
 ```bash
-bash server/deploy/deploy-staging.sh --candidate 2026.12.30-d174b5cb6c2a --check
+bash server/deploy/deploy-staging.sh --candidate 2027.01.01-8bde8d98da09 --check
 ```
 
 Preflight checks the host binding and credential file through sudo without
 pulling images. After separate deployment authorization:
 
 ```bash
-bash server/deploy/deploy-staging.sh --candidate 2026.12.30-d174b5cb6c2a
+bash server/deploy/deploy-staging.sh --candidate 2027.01.01-8bde8d98da09
 ```
 
 The helper verifies the private bundle and caches three exact images before

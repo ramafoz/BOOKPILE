@@ -20,7 +20,8 @@ SPEC = importlib.util.spec_from_file_location(
 )
 release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
-VERSION = next(iter(release.CANDIDATES))
+VERSION = "2027.01.01-8bde8d98da09"
+ACCEPTED = "2026.12.30-d174b5cb6c2a"
 AUTH = "fixture-only"
 
 
@@ -258,13 +259,28 @@ def test_production_credentials_are_separate(monkeypatch):
         release.host_auth()
 
 
+def test_staging_catalogue_separates_acceptance(tmp_path, monkeypatch):
+    assert release.CANDIDATES[VERSION] == (
+        "8bde8d98da09a4dda951d46da70053018e52a8c2",
+        "sha256:db6d861cd01532cbd8cab0027ceba29b60a7ac389edc2dde9feb161edfa197c9",
+        release.CANDIDATES[ACCEPTED][2],
+    )
+    monkeypatch.setattr(release, "PRIVATE", tmp_path)
+    monkeypatch.setattr(release, "host_auth", lambda target: AUTH)
+    monkeypatch.setattr(release, "fetch", lambda *a, **k: pytest.fail("unexpected pull"))
+    with pytest.raises(FileNotFoundError) as error:
+        release.select_production(VERSION)
+    assert Path(error.value.filename).name == VERSION + ".json"
+    assert not (tmp_path / "production-release.json").exists()
+
+
 @pytest.mark.parametrize("mode", ["success", "conflict", "wrong", "partial"])
 def test_production_selection(tmp_path, monkeypatch, mode):
     monkeypatch.setattr(release, "PRIVATE", tmp_path)
     monkeypatch.setattr(release, "host_auth", lambda target: {"production": AUTH}[target])
     monkeypatch.setattr(release, "private_file", Path.read_bytes)
     output = tmp_path / "production-release.json"
-    data = (Path(release.__file__).parent / "acceptance" / (VERSION + ".json")).read_bytes()
+    data = (Path(release.__file__).parent / "acceptance" / (ACCEPTED + ".json")).read_bytes()
 
     def fetch(version, auth, *, acceptance):
         assert mode != "conflict" and auth == AUTH
@@ -278,15 +294,15 @@ def test_production_selection(tmp_path, monkeypatch, mode):
 
     monkeypatch.setattr(release, "fetch", fetch)
     if mode == "success":
-        release.select_production(VERSION)
-        release.select_production(VERSION)
+        release.select_production(ACCEPTED)
+        release.select_production(ACCEPTED)
         assert output.read_bytes() == data
     elif mode == "conflict":
         output.write_bytes(b"other")
         with pytest.raises(release.Refused):
-            release.select_production(VERSION)
+            release.select_production(ACCEPTED)
         assert output.read_bytes() == b"other"
     else:
         with pytest.raises((ValueError, release.Refused)):
-            release.select_production(VERSION)
+            release.select_production(ACCEPTED)
         assert not output.exists()
