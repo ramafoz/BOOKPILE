@@ -15,7 +15,9 @@ require = DB["require"]
 SITE = "https://bookpile.gal"
 INTERNAL = ("api", "email-worker", "admin-audit")
 # Only add reviewed web digests with direct public login at acceptance.
-PUBLIC_WEB = frozenset()
+PUBLIC_WEB = frozenset({
+    "sha256:12763332c1e583472efcc4d71498d3f7b617b149ebf97be7d2d1a01e64aee0f8",
+})
 
 EMPTY = """
 BEGIN READ ONLY;

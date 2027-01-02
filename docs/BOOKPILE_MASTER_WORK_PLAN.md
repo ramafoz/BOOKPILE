@@ -320,7 +320,7 @@ constitute implementation or authorization to change a host.
   tested in simulation. [SSH policy and provider checks](server/SERVER_PRODUCTION_RUNBOOK.md#ssh-and-provider-firewall)
   prepared for rehearsal. [D6 edge phase](server/SERVER_OPERATIONS_AND_SECURITY.md#bound-host-edge-phase)
   tested in simulation. [Public production login](server/SERVER_PRODUCTION_RUNBOOK.md#public-production-login)
-  requires a new reviewed web release before first startup. [Private configuration](server/SERVER_PRODUCTION_RUNBOOK.md#separate-application-configuration)
+  has a reviewed web digest for first startup. [Private configuration](server/SERVER_PRODUCTION_RUNBOOK.md#separate-application-configuration)
   tested with synthetic inputs. [First database installation](server/SERVER_PRODUCTION_RUNBOOK.md#first-production-database)
   prepared for rehearsal. Live installation and verification remain open.
 - [ ] 2. Verify independent data, credentials and provider permissions,
@@ -337,11 +337,14 @@ constitute implementation or authorization to change a host.
   on 2026-12-31. [Portable acceptance record](server/SERVER_RELEASE_PUBLICATION.md#portable-staging-acceptance)
   verified offline. [First production image selection](server/SERVER_PRODUCTION_RUNBOOK.md#first-production-image-selection)
   and database integration simulated. [First production startup](server/SERVER_PRODUCTION_RUNBOOK.md#first-production-startup)
-  rehearsed with synthetic inputs only. [Fourth private candidate](server/SERVER_RELEASE_PUBLICATION.md#fourth-candidate-2027-01-01)
-  published and reviewed for staging. Its staging deployment and acceptance,
-  live production verification, startup and promotion remain open.
+  rehearsed with synthetic inputs only. [Candidate four](server/SERVER_RELEASE_PUBLICATION.md#fourth-candidate-staging-acceptance)
+  accepted in staging on 2027-01-02. Live production verification, promotion
+  and startup remain open and require separate operator approval.
 - [ ] 4. Rehearse verified updates, compatible rollback and failure handling
   under the [delivery protocol](specifications/SERVER_PRIVATE_BETA_ACCEPTANCE.md#delivery-rehearsal).
+  Staging completed three → four → three → four on the same schema.
+  Additive schema changes, failed health checks, new-record preservation
+  and the disposable production rehearsal remain open.
 - [ ] 5. Verify encrypted daily backups, 29-day retention and isolated
   restoration of production rehearsal data.
 - [ ] 6. Verify two independent encrypted recovery kits and rebuild instructions.

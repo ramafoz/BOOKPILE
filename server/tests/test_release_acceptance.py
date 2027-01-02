@@ -35,6 +35,21 @@ def test_changed_record(key):
         check["verify"](VERSION, json.dumps(record).encode())
 
 
+def test_fourth_candidate_bounds():
+    version = "2027.01.01-8bde8d98da09"
+    raw = (DEPLOY / "acceptance" / (version + ".json")).read_bytes()
+    refs = {k: {"reference": REPO + "@" + v} for k, v in json.loads(raw)["images"].items()}
+    identity = fetch["CANDIDATES"][version]
+    record = check["match_candidate"](version, raw, identity, refs, REPO)
+    assert record["rollback_compatibility"] == "rehearsed_in_staging_to_" + VERSION
+    assert record["security_review"] == "residual_risk_accepted_for_staging"
+    assert record["production_approval"] == "separate_operator_decision_required"
+    with pytest.raises(ValueError):
+        check["match_candidate"](version, raw, identity, images(), REPO)
+    with pytest.raises(ValueError):
+        check["verify"](version, raw.replace(b"2027-01-02", b"2027-01-03"))
+
+
 def test_unlisted_version():
     with pytest.raises(ValueError):
         check["verify"]("latest", DATA)

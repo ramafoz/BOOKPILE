@@ -9,6 +9,7 @@ import sys
 
 # Install this reviewed verifier independently of any supplied record.
 PINS = {
+    "2027.01.01-8bde8d98da09": "8d40d99247248c7fdcbfcf764ba26df8ae95f65647cf8765b573e222bcffc2cf",
     "2026.12.30-d174b5cb6c2a": "eccfdd3ebdddeb4ec995af0346dd03a5d2d0d5a93df9dc2592adc8c45b0250b7",
 }
 SERVICES = {"api", "web", "backup"}

@@ -17,10 +17,9 @@ DEPLOY = Path(__file__).parents[1] / "deploy"
 def test_first_start(tmp_path, monkeypatch, case):
     module = runpy.run_path(str(DEPLOY / "provision_startup.py"))
     launch = module["launch"]
-    raw = (DEPLOY / "acceptance/2026.12.30-d174b5cb6c2a.json").read_bytes()
+    version = "2026.12.30-d174b5cb6c2a" if case == "legacy" else "2027.01.01-8bde8d98da09"
+    raw = (DEPLOY / "acceptance" / (version + ".json")).read_bytes()
     record = json.loads(raw)
-    if case != "legacy":
-        monkeypatch.setitem(launch.__globals__, "PUBLIC_WEB", {record["images"]["web"]})
     module["PRIVATE"]["read_private"] = lambda *args: raw
     for name in ("configuration", "socket_ready", "application"):
         module["ACTIVE"][name] = lambda *args: tmp_path / "server"
