@@ -594,8 +594,8 @@ Only for a new production installation. Include the reviewed acceptance
 directory, verify-acceptance.py, fetch-release.py, provision_startup.py,
 activate_host.py and host-inventory.py in the protected installer alongside
 the database and private phases. At acceptance, review and add the exact
-direct-login web digest to PUBLIC_WEB. The empty set deliberately blocks all
-starts until then. Never add the third candidate. Generate private files for
+direct-login web digest to PUBLIC_WEB. Only candidate four's web digest
+is listed. Never add the third candidate. Generate private files for
 that accepted revision so scheduled Compose jobs also use the pinned images.
 Do not edit existing sealed files to change versions.
 
@@ -640,8 +640,10 @@ closed until the separate opening decision. Use only disposable rehearsal
 data before real use is approved.
 
 Candidate three predates this policy and requires an extra password.
-Do not select it for the first production installation. Publish and accept
-a replacement under separate authorization. Keep the staging target on
+Do not select it for the first production installation. Candidate four
+(`2027.01.01-8bde8d98da09`) passed [staging acceptance](SERVER_RELEASE_PUBLICATION.md#fourth-candidate-staging-acceptance).
+Review residual risk and obtain separate production approval before
+selection and again before startup. Keep the staging target on
 its own origin. Never switch environments to bypass a startup check.
 
 Check the host marker, DNS, final origin and HTTPS independently. Use the

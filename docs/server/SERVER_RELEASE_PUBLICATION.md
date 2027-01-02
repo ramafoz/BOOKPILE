@@ -172,7 +172,8 @@ marker, live identities, previous revision, backup ID and both protected
 configuration snapshots against candidate three. Recheck data compatibility
 and backup freshness before any separately approved reversal.
 
-Rollback compatibility remains unverified. The staging rollback script
+Compatibility evidence is limited to the [rehearsed pair](#fourth-candidate-staging-acceptance).
+The staging rollback script
 recreates application services including audit when recorded. It does not
 revert data or migrations. It does not enforce cache-only image use or
 independently verify every digest. If mutation fails its exit handler
@@ -332,18 +333,46 @@ the existing passkey. The staging Sentry feed showed only a previously
 resolved issue at review time. These checks establish functional staging
 acceptance only. They do not authorize production promotion.
 
+## Fourth candidate staging acceptance
+
+The operator used checkout `5c9f392` and the matching protected fetcher
+on 2027-01-02. All times below are UTC. The verified private images
+matched the [fourth publication](#fourth-candidate-2027-01-01).
+
+| Time | Transition | Evidence |
+| --- | --- | --- |
+| 16:02:08 | Three to four | Verified pre-deployment backup, audit recreated, revision probes, direct login, catalogue and map. Audit verification succeeded at 16:09 and operations and backup checks at 16:15. |
+| 16:20:31 | Four to three | Explicit manual rollback. Previous digests and application role verified, no migration downgrade or data restore. Catalogue and map worked. Audit verification succeeded at 16:24 and operations and backup checks at 16:30. |
+| 16:34:33 | Three to four | Fresh verified backup, distinct recovery snapshots, audit recreated, marker and public probes matched the fourth revision. The operator confirmed library access and no new visible Sentry issues. |
+
+Across all three transitions the API, email worker and audit writer used
+the expected API image. Web matched its digest and each recorded backup
+reference matched its release. Container inspections showed zero restarts
+and an unchanged PostgreSQL image. Recovery environment pairs were 0600.
+Deep checks reported 451 expected and stored objects, none missing,
+mismatched or orphaned, and no failed or overdue mail.
+
+The [fourth acceptance record](../../server/deploy/acceptance/2027.01.01-8bde8d98da09.json)
+covers functional staging acceptance and the manual return to candidate
+three on `0036_catalogue_order`. Failure recovery, data restoration and
+other rollback pairs were not exercised here. The original manifest is
+unchanged. The direct-login web digest is eligible for the first-start
+check. Production risk approval, selection, deployment and invitations
+remain separate decisions.
+
 ## Portable staging acceptance
 
 The [third candidate record](../../server/deploy/acceptance/2026.12.30-d174b5cb6c2a.json)
 binds the reviewed staging outcome to the original evidence digest, source
 commit, migration and three service digests. The security decision refers
-to the documented private beta risk review. Rollback remains unverified.
+to the documented private beta risk review. Rollback from three to its
+own predecessor remains unverified.
 The original registry manifest stays unchanged.
 
 From the reviewed checkout run this offline check without credentials:
 
 ```bash
-python3 -I -B server/deploy/verify-acceptance.py --version 2026.12.30-d174b5cb6c2a
+python3 -I -B server/deploy/verify-acceptance.py --version 2027.01.01-8bde8d98da09
 ```
 
 Use --record PATH to check a separately transferred file. The trusted

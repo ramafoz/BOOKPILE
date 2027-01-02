@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "version": "2027.01.01-8bde8d98da09",
+  "commit": "8bde8d98da09a4dda951d46da70053018e52a8c2",
+  "evidence": "sha256:db6d861cd01532cbd8cab0027ceba29b60a7ac389edc2dde9feb161edfa197c9",
+  "migration": "0036_catalogue_order",
+  "images": {
+    "api": "sha256:2cde3a7591ef7f11a9c57e0804b9399c26dbf6f3e386734c171cb70172af3ec6",
+    "web": "sha256:12763332c1e583472efcc4d71498d3f7b617b149ebf97be7d2d1a01e64aee0f8",
+    "backup": "sha256:d063a44a8b947803429e1132356124b69ee2d0f575c6536d5de52d8fdf4cd52e"
+  },
+  "staging": "functionally_accepted",
+  "accepted_on": "2027-01-02",
+  "acceptance_record": "docs/server/SERVER_RELEASE_PUBLICATION.md#fourth-candidate-staging-acceptance",
+  "security_review": "residual_risk_accepted_for_staging",
+  "security_record": "https://github.com/ramafoz/BOOKPILE/pull/267",
+  "rollback_compatibility": "rehearsed_in_staging_to_2026.12.30-d174b5cb6c2a",
+  "production_approval": "separate_operator_decision_required"
+}
