@@ -345,6 +345,9 @@ matched the [fourth publication](#fourth-candidate-2027-01-01).
 | 16:20:31 | Four to three | Explicit manual rollback. Previous digests and application role verified, no migration downgrade or data restore. Catalogue and map worked. Audit verification succeeded at 16:24 and operations and backup checks at 16:30. |
 | 16:34:33 | Three to four | Fresh verified backup, distinct recovery snapshots, audit recreated, marker and public probes matched the fourth revision. The operator confirmed library access and no new visible Sentry issues. |
 
+After redeployment the scheduled operations check (16:45:28), backup
+check (16:45:56) and audit verifier (16:54:25) all exited successfully.
+
 Across all three transitions the API, email worker and audit writer used
 the expected API image. Web matched its digest and each recorded backup
 reference matched its release. Container inspections showed zero restarts
